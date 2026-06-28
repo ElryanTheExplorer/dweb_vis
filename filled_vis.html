@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>DWEB Map // The Living Web</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@200;300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #03030a;
+    --bg-2: #07071a;
+    --ink: #e8e8f0;
+    --ink-dim: #8a8aa0;
+    --ink-dimmer: #4a4a60;
+    --line: rgba(232,232,240,0.08);
+    --line-2: rgba(232,232,240,0.18);
+    --accent-project: #ff7eb6;
+    --accent-tech: #7eff9e;
+    --accent-org: #ffffff;
+    --panel: rgba(8,8,18,0.78);
+    --panel-edge: rgba(255,255,255,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: radial-gradient(ellipse at center, var(--bg-2) 0%, var(--bg) 70%, #000 100%);
+    color: var(--ink);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-weight: 300;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    cursor: default;
+  }
+  #stage {
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse at 30% 40%, rgba(255,126,182,0.04) 0%, transparent 50%),
+      radial-gradient(ellipse at 70% 60%, rgba(126,255,158,0.03) 0%, transparent 50%),
+      radial-gradient(ellipse at center, var(--bg-2) 0%, #000 80%);
+  }
+  canvas { position: absolute; inset: 0; display: block; }
+
+  /* --- HEADER --- */
+  .header {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 18px 24px;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    pointer-events: none;
+    z-index: 10;
+    gap: 24px;
+  }
+  .brand {
+    pointer-events: auto;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .brand .mark {
+    font-size: 11px; font-weight: 500;
+    letter-spacing: 0.42em;
+    color: var(--ink);
+    text-transform: uppercase;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .brand .mark::before {
+    content: ''; display: inline-block;
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--ink);
+    box-shadow: 0 0 12px var(--ink), 0 0 24px rgba(255,255,255,0.4);
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(0.85); } }
+  .brand .sub {
+    font-size: 10px; font-weight: 200;
+    letter-spacing: 0.18em;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+    padding-left: 18px;
+  }
+
+  .controls {
+    pointer-events: auto;
+    display: flex; gap: 8px; align-items: center;
+    flex-wrap: wrap; justify-content: flex-end;
+  }
+  .search {
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--panel-edge);
+    border-radius: 2px;
+    padding: 8px 12px;
+    display: flex; align-items: center; gap: 8px;
+    width: 260px;
+  }
+  .search input {
+    background: transparent; border: 0; outline: 0;
+    color: var(--ink);
+    font-family: inherit; font-size: 11px;
+    font-weight: 300; letter-spacing: 0.06em;
+    flex: 1;
+    text-transform: lowercase;
+  }
+  .search input::placeholder { color: var(--ink-dimmer); text-transform: uppercase; letter-spacing: 0.2em; font-size: 10px; }
+  .search .icon {
+    width: 10px; height: 10px;
+    border: 1px solid var(--ink-dim);
+    border-radius: 50%;
+    position: relative;
+  }
+  .search .icon::after {
+    content: ''; position: absolute;
+    right: -4px; bottom: -4px;
+    width: 5px; height: 1px;
+    background: var(--ink-dim);
+    transform: rotate(45deg);
+  }
+  .filter-row {
+    display: flex; gap: 4px;
+  }
+  .chip {
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--panel-edge);
+    border-radius: 2px;
+    padding: 8px 12px;
+    font-family: inherit;
+    font-size: 9px; font-weight: 400;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .chip:hover { color: var(--ink); border-color: var(--line-2); }
+  .chip.active { color: var(--ink); border-color: var(--line-2); background: rgba(255,255,255,0.04); }
+  .chip .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    box-shadow: 0 0 8px currentColor;
+  }
+  .chip[data-type="Project"] .dot { background: var(--accent-project); color: var(--accent-project); }
+  .chip[data-type="Relies On"] .dot { background: var(--accent-tech); color: var(--accent-tech); }
+  .chip[data-type="Organisation"] .dot { background: var(--accent-org); color: var(--accent-org); }
+  .chip .count { font-size: 8px; color: var(--ink-dimmer); margin-left: 4px; }
+
+  /* --- BOTTOM STATUS BAR --- */
+  .status {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    padding: 14px 24px;
+    display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none;
+    z-index: 10;
+    font-size: 9px; font-weight: 200;
+    letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--ink-dim);
+    gap: 24px;
+  }
+  .status .left, .status .right { display: flex; gap: 18px; align-items: center; }
+  .status .hint { color: var(--ink-dimmer); }
+  .status .v { color: var(--ink); font-weight: 400; }
+  .reset-btn {
+    pointer-events: auto;
+    background: transparent;
+    border: 1px solid var(--panel-edge);
+    color: var(--ink-dim);
+    padding: 5px 10px;
+    font-family: inherit;
+    font-size: 9px;
+    font-weight: 400;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.2s;
+  }
+  .reset-btn:hover { color: var(--ink); border-color: var(--line-2); background: rgba(255,255,255,0.03); }
+  .status .crosshair {
+    width: 10px; height: 10px; position: relative; display: inline-block;
+  }
+  .status .crosshair::before, .status .crosshair::after {
+    content:''; position: absolute; background: var(--ink-dim);
+  }
+  .status .crosshair::before { left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%); }
+  .status .crosshair::after { top: 50%; left: 0; right: 0; height: 1px; transform: translateY(-50%); }
+
+  /* --- DETAIL PANEL --- */
+  .panel {
+    position: fixed;
+    top: 70px; right: 24px;
+    width: 380px; max-width: calc(100vw - 48px);
+    max-height: calc(100vh - 110px);
+    background: var(--panel);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--panel-edge);
+    border-radius: 2px;
+    transform: translateX(120%);
+    transition: transform 0.4s cubic-bezier(.2,.8,.2,1);
+    z-index: 20;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.6);
+  }
+  .panel.open { transform: translateX(0); }
+  .panel-head {
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--panel-edge);
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 12px;
+  }
+  .panel-type {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 9px; letter-spacing: 0.24em; text-transform: uppercase;
+    color: var(--ink-dim); margin-bottom: 6px;
+  }
+  .panel-type .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    box-shadow: 0 0 8px currentColor;
+  }
+  .panel-title {
+    font-size: 18px; font-weight: 400;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    color: var(--ink);
+    word-break: break-word;
+  }
+  .panel-close {
+    background: transparent;
+    border: 1px solid var(--panel-edge);
+    color: var(--ink-dim);
+    width: 26px; height: 26px;
+    cursor: pointer;
+    border-radius: 2px;
+    font-family: inherit;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+  .panel-close:hover { color: var(--ink); border-color: var(--line-2); }
+  .panel-body {
+    padding: 16px 22px 22px;
+    overflow-y: auto;
+    flex: 1;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .panel-body::-webkit-scrollbar { width: 4px; }
+  .panel-body::-webkit-scrollbar-track { background: transparent; }
+  .panel-body::-webkit-scrollbar-thumb { background: var(--panel-edge); border-radius: 2px; }
+
+  .field { margin-bottom: 16px; }
+  .field-label {
+    font-size: 8px; font-weight: 500;
+    letter-spacing: 0.28em; text-transform: uppercase;
+    color: var(--ink-dimmer);
+    margin-bottom: 6px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .field-label::before {
+    content: ''; display: inline-block;
+    width: 6px; height: 1px; background: var(--ink-dimmer);
+  }
+  .field-value { color: var(--ink); font-weight: 300; }
+  .field-value.dim { color: var(--ink-dim); font-weight: 200; }
+  .field-value a {
+    color: var(--accent-project); text-decoration: none;
+    border-bottom: 1px solid rgba(255,126,182,0.3);
+    transition: all 0.2s;
+    word-break: break-all;
+  }
+  .field-value a:hover { border-bottom-color: var(--accent-project); }
+
+  .tag-row { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tag {
+    font-size: 9px; letter-spacing: 0.08em;
+    padding: 3px 8px;
+    border: 1px solid var(--panel-edge);
+    color: var(--ink-dim);
+    text-transform: lowercase;
+    border-radius: 2px;
+  }
+
+  .neighbors {
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .neighbor {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px;
+    margin-left: -8px; margin-right: -8px;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: background 0.15s;
+    font-size: 11px;
+  }
+  .neighbor:hover { background: rgba(255,255,255,0.03); }
+  .neighbor .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    box-shadow: 0 0 6px currentColor;
+    flex-shrink: 0;
+  }
+  .neighbor[data-type="Project"] .dot { background: var(--accent-project); color: var(--accent-project); }
+  .neighbor[data-type="Relies On"] .dot { background: var(--accent-tech); color: var(--accent-tech); }
+  .neighbor[data-type="Organisation"] .dot { background: var(--accent-org); color: var(--accent-org); }
+  .neighbor[data-type="Other"] .dot { background: var(--ink-dim); color: var(--ink-dim); }
+  .neighbor .label { flex: 1; color: var(--ink); }
+  .neighbor .meta { color: var(--ink-dimmer); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; }
+
+  .description { color: var(--ink); font-weight: 300; white-space: pre-wrap; }
+  .description h1, .description h2, .description h3 { display: none; }
+
+  /* --- TOOLTIP --- */
+  .tooltip {
+    position: fixed;
+    pointer-events: none;
+    padding: 8px 12px;
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--panel-edge);
+    border-radius: 2px;
+    font-size: 11px;
+    color: var(--ink);
+    z-index: 30;
+    opacity: 0;
+    transition: opacity 0.15s;
+    transform: translate(12px, 12px);
+    white-space: nowrap;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tooltip.visible { opacity: 1; }
+  .tooltip .t {
+    font-size: 9px; letter-spacing: 0.24em; text-transform: uppercase;
+    color: var(--ink-dim); margin-bottom: 2px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .tooltip .t .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    box-shadow: 0 0 6px currentColor;
+  }
+  .tooltip[data-type="Project"] .dot { background: var(--accent-project); color: var(--accent-project); }
+  .tooltip[data-type="Relies On"] .dot { background: var(--accent-tech); color: var(--accent-tech); }
+  .tooltip[data-type="Organisation"] .dot { background: var(--accent-org); color: var(--accent-org); }
+  .tooltip[data-type="Other"] .dot { background: var(--ink-dim); color: var(--ink-dim); }
+
+  /* --- LOADING --- */
+  .loading {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: #000;
+    z-index: 100;
+    flex-direction: column; gap: 16px;
+    transition: opacity 0.6s, visibility 0.6s;
+  }
+  .loading.gone { opacity: 0; visibility: hidden; }
+  .loading .ring {
+    width: 32px; height: 32px;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-top-color: var(--ink);
+    border-radius: 50%;
+    animation: spin 1.4s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading .txt {
+    font-size: 10px; letter-spacing: 0.32em; text-transform: uppercase;
+    color: var(--ink-dim);
+  }
+
+  /* --- MOBILE --- */
+  @media (max-width: 720px) {
+    .header { flex-direction: column; gap: 12px; padding: 12px; }
+    .controls { width: 100%; }
+    .search { width: 100%; }
+    .panel { width: calc(100vw - 24px); top: auto; bottom: 50px; right: 12px; left: 12px; max-height: 60vh; }
+    .status { padding: 10px 12px; font-size: 8px; }
+    .status .hint { display: none; }
+    .filter-row .chip .count { display: none; }
+  }
+</style>
+</head>
+<body>
+  <div id="stage"></div>
+  <canvas id="net"></canvas>
+
+  <div class="header">
+    <div class="brand">
+      <div class="mark">DWEB Map</div>
+      <div class="sub">The Living Web · 181 nodes · 161 edges</div>
+    </div>
+    <div class="controls">
+      <div class="filter-row" id="filters"></div>
+      <div class="search">
+        <span class="icon"></span>
+        <input id="search" type="text" placeholder="Search the network" autocomplete="off" spellcheck="false" />
+      </div>
+    </div>
+  </div>
+
+  <div class="status">
+    <div class="left">
+      <span><span class="crosshair"></span> <span id="hover-info" class="hint">— hover a node —</span></span>
+    </div>
+    <div class="right">
+      <button class="reset-btn" id="reset-btn" title="Reset view">⟳ Reset</button>
+      <span class="hint">scroll · zoom</span>
+      <span class="hint">drag · pan</span>
+      <span class="hint">click · inspect</span>
+      <span class="v" id="zoom-val">1.00×</span>
+    </div>
+  </div>
+
+  <div class="panel" id="panel">
+    <div class="panel-head">
+      <div>
+        <div class="panel-type" id="p-type"><span class="dot"></span><span id="p-type-text"></span></div>
+        <div class="panel-title" id="p-title"></div>
+      </div>
+      <button class="panel-close" id="p-close">×</button>
+    </div>
+    <div class="panel-body" id="p-body"></div>
+  </div>
+
+  <div class="tooltip" id="tip">
+    <div class="t"><span class="dot"></span><span id="tip-type"></span></div>
+    <div id="tip-label"></div>
+  </div>
+
+  <div class="loading" id="loading">
+    <div class="ring"></div>
+    <div class="txt">Cultivating network</div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <script>
+    const DATA = {"nodes":[{"id":"db810fd1-0a53-4d1c-91a8-fa791b35d594","label":"IPFS","type":"Project","description":"#A peer-to-peer hypermedia protocol to make the web faster, safer, and more open.\n##About InterPlanetary File System\n\n ###IPFS is a peer-to-peer hypermedia protocol that allows you to address  information by what it is, not where it is. It allows you to use a different kind of web link. Instead of using links that point to locations, it uses links that uniquely describe the content itself, like a fingerprint. This content-addressed approach separates \"what\" from \"where\", so data can flow through the network, so it can be stored and served from anywhere by anyone. \n# Here's how IPFS works\nLet's take a look at what happens when you add files to IPFS:\n \n- Each file and all of the blocks within it are given a unique fingerprint called a cryptographic hash.\n- IPFS removes duplications across the network and tracks version history for every file.\n- Each network node stores only content it is interested in, and some indexing information that helps figure out who is storing what.\n- When looking up files, you're asking the network to find nodes storing the content behind a unique hash.\n- Every file can be found by human-readable names using a decentralized naming system called IPNS.\n### **For a deeper look at IPFS, read [the whitepaper](https://github.com/ipfs/papers/raw/master/ipfs-cap2pfs/ipfs-p2p-file-system.pdf) .**","areas_of_work":["AI","Browsing","CivicTech","Collaboration","Cryptography","Distributed Ledgers","Distribution","Governance","IoT","Mesh networks","Messaging","Operating systems","Policy","Protocol","Publishing","Self-hosting","Storage"],"common_name":"InterPlanetary File System","tag_line":"A peer-to-peer hypermedia protocol to make the web faster, safer, and more open.","url":"https://ipfs.io","github_profile":"https://github.com/ipfs","github_repo":"https://github.com/ipfs/ipfs","organisation":"Protocol Labs","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["networking"],"project_type":"Software","license":"MIT License","twitter":"@ipfsbot","image":"https://raw.githubusercontent.com/ipfs/logo/master/raster-generated/ipfs-logo-512-ice-text.png","closeness":"0.21685185185185185","betweenness":"0.14361680115870062","relies_on":["libp2p","IPLD"],"degree":11},{"id":"24fe90e2-326b-435e-bd1c-c4da3174b869","label":"Ocean Protocol","type":"Project","description":"#Democratize access to AI\n##About Ocean Protocol\n\n ###A public intelligence network\nOcean Protocol is an ecosystem for sharing data and associated services. It provides a tokenized service layer that exposes data, storage, compute and algorithms for consumption with a set of deterministic proofs on availability and integrity that serve as verifiable service agreements. There is staking on services to signal quality, reputation and ward against Sybil Attacks.\n\nOcean helps to unlock data, particularly for AI. It is designed for scale and uses blockchain technology that allows data to be shared and sold in a safe, secure and transparent manner.\n\n# How Ocean Protocol Works\n\nThe Ocean Protocol is an ecosystem composed of data assets and services, where assets are represented by data and algorithms, and services are represented by integration, processing and persistence mechanisms. Ocean Protocol facilitates discovery by storing and promoting metadata, linking assets and services, and provides a licensing framework that has toolsets for pricing.\n\nA multitude of data marketplaces can hook into Ocean Protocol to provide \u201clast mile\u201d services to connect data providers and consumers. Ocean Protocol is designed so that data owners cannot be locked-in to any single marketplace. The data owner controls each dataset.","areas_of_work":["Hardware","Governance","Collaboration","Cryptography","Database","Distributed Ledgers","AI","IoT","Open hardware","Protocol","Publishing","Storage"],"common_name":"Ocean","tag_line":"Democratize access to AI","url":"https://oceanprotocol.com/","github_profile":"@diminator","github_repo":"https://github.com/oceanprotocol","organisation":"BigchainDB","maturity":"alpha","topology":"decentralized","encryption":"yes","stack":["human interface","social","legal","semantic"],"project_type":"Community Engagement|Open Data|Software","license":"Apache License v2|CC BY 2.0|CC0","regional":["germany","us","singapore"],"twitter":"@oceanprotocol","image":"https://oceanprotocol.com/static/media/logo.75e257aa.png","closeness":"0.19037037037037033","betweenness":"0.056228015725222485","community":"Europe, russia, singapore, india, US","relies_on":["ethereum","polkadot","bigchaindb","ewasm","interledger","ipfs","python","javascript","solidity"],"degree":10},{"id":"7c688c6e-548c-4afc-90a9-abb3be0be74d","label":"InterPlanetary Wayback","type":"Project","tags":["webarchiving","archivalreplay"],"description":"# Peer-To-Peer Permanence of Web Archives\n##About InterPlanetary Wayback\n\n ###InterPlanetary Wayback (IPWB) facilitates permanence and collaboration in web archives by disseminating the contents of WARC files into the IPFS network. IPFS is a peer-to-peer content-addressable file system that inherently allows deduplication and facilitates opt-in replication. IPWB splits the header and payload of WARC response records before disseminating into IPFS to leverage the deduplication, builds a CDXJ index with references to the IPFS hashes returned, and combines the header and payload from IPFS at the time of replay.\n# InterPlanetary Wayback (IPWB)\n\n**Peer-To-Peer Permanence of Web Archives**\n\nInterPlanetary Wayback (IPWB) facilitates permanence and collaboration in web archives by disseminating the contents of [WARC](http://www.iso.org/iso/catalogue_detail.htm?csnumber=44717) files into the IPFS network. [IPFS](https://ipfs.io/) is a peer-to-peer content-addressable file system that inherently allows deduplication and facilitates opt-in replication. IPWB splits the header and payload of WARC response records before disseminating into IPFS to leverage the deduplication, builds a [CDXJ index](https://github.com/oduwsdl/ORS/wiki/CDXJ) with references to the IPFS hashes returned, and combines the header and payload from IPFS at the time of replay.\n\nInterPlanetary Wayback primarily consists of two scripts:\n\n- **ipwb/indexer.py** - archival indexing script that takes the path to a WARC inp\u2026","areas_of_work":["Browsing","Collaboration","Database","Distribution","Protocol","Publishing","Self-hosting","Storage"],"common_name":"IPWB","tag_line":" Peer-To-Peer Permanence of Web Archives","url":"https://ipwb.ws-dl.cs.odu.edu/","github_profile":"https://github.com/oduwsdl/","github_repo":"https://github.com/oduwsdl/ipwb","organisation":"Old Dominion University","maturity":"beta","topology":"distributed","encryption":"yes","stack":["human interface","semantic"],"project_type":"Software","license":"MIT License","regional":["USA"],"twitter":"https://twitter.com/WebSciDL","image":"https://raw.githubusercontent.com/oduwsdl/ipwb/master/docs/logo.png","closeness":"0.1824074074074073","betweenness":"0.04457893647837781","community":"Academia, Researcher, Student, Archivist","relies_on":["IPFS","PyWB","CDXJ","Docker","Python","JavaScript","HTML","CSS"],"degree":9},{"id":"8f306512-2bc3-4753-ada0-f2eb2339f8f2","label":"The Decentralized Internet Archive.","type":"Project","tags":["bigsites","legacy"],"description":"#The Internet Archive, but Decentralized\n##About The Decentralized Internet Archive.\n\n ###Providing a decentralized interface to the Internet Archive\nWe wanted to see what was required to take a large site with a lot of data, and work out how to put it onto the dweb - taking account of the many issues that legacy data brings, in particular a very long tail of a large data set.","areas_of_work":["Publishing"],"common_name":"dweb.archive.org","tag_line":"The Internet Archive, but Decentralized","url":"https://dweb.archive.org","github_profile":"internetarchive","github_repo":"https://github.com/internetarchive/dweb-archive","organisation":"Internet Archive","maturity":"first release","topology":"distributed","encryption":"no","stack":["human interface"],"project_type":"Open Data","license":"Other","image":"https://raw.githubusercontent.com/internetarchive/dweb-archive/master/images/archivelogo246x246.jpg","closeness":"0.1749074074074072","betweenness":"0.04565487274984482","relies_on":["IPFS","WebTorrent","GUN","YJS","dweb-transports","dweb-objects"],"degree":7},{"id":"b217de54-e877-4a4b-9d6e-d56f29c0f7d6","label":"Holochain","type":"Project","description":"#Think outside the blocks\n##About Holochain\n\n ###[Holochain](https://holochain.org/) is a software framework for creating fully distributed/peer-to-peer applications that are both highly scalable and cryptographically secured.\nFor more details visit the [Holochain](https://holochain.org/) website and/or read our [whitepaper](https://holochain.org/whitepaper):\n***Holochain: scalable agent-centric distributed computing:***\n> *Whitepaper ABSTRACT : We present a scalable, agent-centric distributed computing platform. We use a formalism to characterize distributed systems, show how it applies to some existing distributed systems, and demonstrate the benefits of shifting from a data-centric to an agent-centric model. We present a detailed formal specification of the Holochain system, along with an analysis of its systemic integrity, capacity for evolution, total system computational complexity, implications for use-cases, and current implementation status.*","areas_of_work":["Collaboration","Cryptography","Currency","Distributed Ledgers","Identity","IoT","Self-hosting","Smart Contracts","Storage"],"tag_line":"Think outside the blocks","url":"https://holochain.org/","github_profile":"https://github.com/holochain","github_repo":"https://github.com/holochain/holochain-proto","organisation":"Holo.Host","maturity":"alpha","topology":"distributed","encryption":"select one","stack":["social","legal","semantic","consensus"],"project_type":"Software","license":"GNU GPL v3","regional":["Canada","UnitedStates","Germany","Australia","India","UnitedKingdom","Russia"],"twitter":"holochain","image":"https://pbs.twimg.com/profile_images/929461885551939584/N3wwSCJe_400x400.jpg","closeness":"0.13338624338624336","betweenness":"0.024146492861576663","relies_on":["libp2p","Rust","WebAssembly","Multiformats"],"degree":6},{"id":"56ac0234-4911-478c-80ac-737d24d3dd5f","label":"Bridgy","type":"Project","tags":["IndieWeb"],"description":"# Bridgy connects traditional social networks to the IndieWeb.\n##About Bridgy\n\n ### Bridgy pulls comments and likes from social networks back to your web site. You can also use it to publish your posts to those social networks.\nBridgy periodically checks social networks for responses to your posts and links to your web site and sends them back to your site as [webmentions](https://www.w3.org/TR/webmention/). Bridgy also translates the responses to [microformats](http://microformats.org/wiki/microformats2) so that your web site can fetch and parse them.\n\nBridgy can also publish posts, comments, likes, and retweets from your web site to social networks. When you ask Bridgy to publish a post, it analyzes its microformats data and publishes it using the social network APIs.\n\nBridgy currently supports Facebook, Twitter, Instagram, GitHub, Flickr, Google+, Blogger, Medium, Tumblr, and WordPress.com.","areas_of_work":["Publishing","Self-hosting"],"tag_line":" Bridgy connects traditional social networks to the IndieWeb.","url":"https://brid.gy/","github_profile":"snarfed","github_repo":"https://github.com/snarfed/bridgy/","organisation":"IndieWeb","maturity":"general public","topology":"decentralized","encryption":"no","stack":["human interface","social"],"project_type":"Software","license":"CC0","regional":["USA","UK","Germany"],"image":"https://brid.gy/static/bridgy_logo.jpg","closeness":"0.1324603174603173","betweenness":"0.02420856610800745","community":"Roughly the same as tech in general: too white, male, straight, priveleged. :(","relies_on":["Webmention","Microformats","Python","GoogleAppEngine","OAuth"],"degree":6},{"id":"ac7f5b56-e5f7-47d4-8b7a-3adb24001d4e","label":"Textile Photos","type":"Project","description":"#A digital wallet for your photos\n##About Textile Photos\n\n ###Textile Photos is a mobile app to sync, share, and secure your photos. It is build on the Textile digital wallet, designed to store all your personal data.\nWe believe in a future where we can control our own data. Let's start with photos.\n\nTextile let's users sync, share, and secure all their personal photos on a decentralized network of computers called, IPFS. Your photos remain privately encrypted only for you.\n\nWhen you share your photos, Textile uses peer-to-peer technology, meaning your photos are private to you and your friends.","areas_of_work":["Cryptography","Database","Distribution","Identity","Messaging","Publishing","Self-hosting","Storage"],"common_name":"Textile","tag_line":"A digital wallet for your photos","url":"https://www.textile.photos/","github_profile":"https://github.com/textileio/","github_repo":"https://github.com/textileio/textile-mobile","organisation":"Textile","maturity":"beta","topology":"distributed","encryption":"yes","stack":["human interface","social"],"project_type":"Software","license":"MIT License","regional":["USA","Germany"],"twitter":"textile01","image":"https://s3.amazonaws.com/textile-media/v1/PNG/400px/Textile_Logo_Vertical_400px.png","closeness":"0.16925925925925908","betweenness":"0.04872749844816884","relies_on":["IPFS","GX","React","ReactNative","GoLang"],"degree":6},{"id":"3e00b729-5df3-42f1-b41f-cbaca761ea0f","label":"WebTorrent","type":"Project","tags":["Torrents","Filesharing","WebRTC","Browser"],"description":"#\u26a1\ufe0f Streaming torrent client for the web, Node.js, Mac, Windows, & Linux\n##About WebTorrent\n\n ###Using open web standards, WebTorrent connects website users together to form a distributed, decentralized browser-to-browser network for efficient file transfer. The more people that use a WebTorrent-powered website, the faster and more resilient it becomes.\nWebTorrent is the first torrent client that works in the browser.  It's written completely in JavaScript \u2013 the language of the web \u2013 and uses WebRTC for true peer-to-peer transport. No browser plugin, extension, or installation is required.\n\nUsing open web standards, WebTorrent connects website users together to form a distributed, decentralized browser-to-browser network for efficient file transfer. Imagine a video site like YouTube, where visitors help to host the site's content. The more people that use a WebTorrent-powered website, the faster and more resilient it becomes.\n\nBrowser-to-browser communication cuts out the middle-man and lets people communicate on their own terms. No more client/server \u2013 just a network of peers, all equal. WebTorrent is the first step in the journey to redecentralize the Web.","areas_of_work":["Browsing","Distribution","Mesh networks","Protocol","Publishing","Self-hosting","Storage"],"common_name":"WebTorrent","tag_line":"\u26a1\ufe0f Streaming torrent client for the web, Node.js, Mac, Windows, & Linux","url":"https://webtorrent.io/","github_profile":"https://github.com/webtorrent","github_repo":"https://github.com/webtorrent/webtorrent","organisation":"WebTorrent, LLC","maturity":"general public","topology":"distributed","encryption":"no","stack":["human interface","networking"],"project_type":"Open Data|Software","license":"MIT License","regional":["WebTorrentgetsmillionsofdownloads","likelyfromusersinalmosteverycountry."],"twitter":"https://twitter.com/WebTorrentApp","image":"https://webtorrent.io/img/WebTorrent.png","closeness":"0.15064814814814803","betweenness":"0.02464307883302297","community":"WebTorrent has been downloaded millions of times. Our desktop app, WebTorrent Desktop, has over 100,000 monthly active users. We do not gather any demographic data about our contributors  or users.","relies_on":["JavaScript","Node.js","WebRTC"],"degree":5},{"id":"8e578689-e2ae-4bb2-ba8e-fa2fd0f1e83c","label":"Blockcerts","type":"Project","description":"#\n##About Blockcerts\n\n ###Supporting the expression of Verifiable Credentials in the Educational space.","areas_of_work":["Identity"],"common_name":"Blockcerts","url":"https://community.blockcerts.org","github_repo":"https://github.com/blockchain-certificates/wallet-iOS","organisation":"Blockcerts","maturity":"first release","topology":"decentralized","encryption":"yes","stack":["social"],"project_type":"Other","closeness":"0.05592592592592591","betweenness":"0.002062900889716532","relies_on":["DecentralizedIdentifierDID","VerifiableClaims","JSON-LD"],"degree":5},{"id":"c4421a18-63c4-4d6b-8d64-bbd2e4d0b7f7","label":"Graphite","type":"Project","description":"#Decentralized and encrypted alternative to Google's G-Suite\n##About Graphite\n\n ###Graphite is a productivity suite offering document editing and creation, spreadsheets, file storage, contact management, and messaging. \nGraphite is for the creators. The businesses. The people. It's for everyone who wants more security, privacy, and censorship resistance. Whether you are looking to move away from Google because of a moral stance or you need protection from snooping to protect yourself, Graphite is for you.","areas_of_work":["CivicTech","Collaboration","Messaging","Productivity","Publishing","Self-hosting","Storage"],"common_name":"No","tag_line":"Decentralized and encrypted alternative to Google's G-Suite","url":"https://graphitedocs.com","github_profile":"Graphite-Docs","github_repo":"https://github.com/Graphite-Docs/graphite","maturity":"general public","topology":"distributed","encryption":"yes","stack":["social"],"project_type":"Software","license":"GNU GPL v3","regional":["UnitedStates","UnitedKingdom","Germany","Iran","Turkey","China","Vietnam","Algeria","Egypt","Kenya","andmore"],"twitter":"@graphitedocs","image":"https://i.imgur.com/NJAkFib.jpg","closeness":"0.1264417989417988","betweenness":"0.01728739913097455","community":"Because of the focus on privacy and security, there is very little we know about Graphite's users. We know they come from all over the world, and we know there are approximately 20,000 users since March of 2018. ","relies_on":["Blockstack","React","Yjs","Quill","Handsontable"],"degree":5},{"id":"3ca15d3b-a0cc-4dda-b3d2-011094631d09","label":"Object Capabilities Linked Data ","type":"Project","description":"#\n##About Object Capabilities Linked Data \n\n ###The purpose of an object capability is to support the delegation of authorization and to give  access to do something. Object Capabilities and Verifiable Credentials are complementary. Verifiable Credentials are a vocabulary for talking about things with identities. Object Capabilities are a vocabulary about what can be done to things. \nExample 1: You have rented a car. When you arrive at the counter, you present your driver\u2019s licence (a verified credential issued by your state). This is presented to the rental car company who checks it. After your driver\u2019s license is verified, the rental car company issues a rental car vehicle key (object capability), which is the capability to operate the car. Once you present a verified credential (driver\u2019s license), you receive an object capability (rental car key). \n\nExample 2: You have made a hotel reservation. At the registration desk, you present your proof of the reservation and your ID (verifiable credentials). The hotel checks the ledger to verify the credential was issued by an authoritative source. Once confirmed, the hotel issues the room key (object capability) which gives access to a hotel room for a specific time. If your stay is longer than your reservation, then access to the room can be turned off (the capability is revocable; in the case of card-swipe keys, instantly revocable).","areas_of_work":["Identity","Manufacturing","Operating systems","Protocol"],"common_name":"OCap-LD ","url":"https://w3c-ccg.github.io/ocap-ld/#introduction","github_repo":"https://w3c-ccg.github.io/ocap-ld/. ","organisation":"W3C","maturity":"concept","topology":"decentralized","encryption":"yes","stack":["human interface","social"],"project_type":"Software","license":"Other","closeness":"0.06768518518518518","betweenness":"0.005458307469480654","relies_on":["VerifiableCredentials","DID","DIDAuth","JSON-LD"],"degree":5},{"id":"4e5cfddc-0172-470a-811c-0fad9fa6ecf7","label":"Toronto Mesh","type":"Project","tags":["communitynetworks","offlinenetworks","curriculumdevelopment","communityoutreach","connectivity"],"description":"#\n##About Toronto Mesh\n\n ###Based in Toronto, we are a grassroots and decentralized group of volunteers who started Toronto Mesh at CivicTechTO in early 2016. Through building community-owned infrastructure using off-the-shelf hardware and open-source technology, we are hoping to address barriers to internet access in our city.\nThe internet is currently not open and inclusive for all people. We are building a community-owned infrastructure that gives us:\n\n* open, lower-cost access to the World Wide Web\n* a resilient and redundant network\n* agency to make important decisions about privacy\n* autonomy to access information in a free manner\n* an opportunity to develop technical literacies\n\nThe primary driver for Toronto Mesh is to empower people to create spaces in which they can make decisions about the way they access and share information. For many of us, managing our online privacy means compromising it; the apps we download, the websites we visit, the operating systems we use, and even the infrastructure which carries our data around the world are implicated and leveraged by practices of surveillance for profit and social control. Internet access in general is sold in a \u2018black box\u2019; meaning that the buyer doesn\u2019t know what it does or how it works. We believe this approach is at odds with the understanding of the internet as a place where people are empowered to act. Community-owned networks ask users to understand the technologies they use and to make decisions based on thei\u2026","areas_of_work":["Operating systems","CivicTech","Hardware","IoT","Mesh networks","Messaging","Open hardware","Policy","Protocol","Publishing","Self-hosting"],"common_name":"tomesh","url":"https://tomesh.net","github_profile":"tomeshnet","github_repo":"https://github.com/tomeshnet/","maturity":"beta","topology":"distributed","encryption":"yes","stack":["social","networking"],"project_type":"Community Engagement|Hardware|Software","license":"CC BY-SA 2.0|GNU GPL v3","regional":["Canada","USA","Europe"],"twitter":"@tomeshnet","image":"https://pbs.twimg.com/profile_images/745409989272047616/yi2UgLcU_400x400.jpg","closeness":"0.15759259259259245","betweenness":"0.019490999379267536","relies_on":["Debian","cjdns","yggdrasil","IPFS","SSB"],"degree":5},{"id":"204f46be-056e-4336-8d68-c4d726fd2f14","label":"Bridgit","type":"Project","tags":["in-context","attention-triggered","focus","attention"],"description":"#Building the Internet of Ideas on Bridge at a Time\n##About Bridgit\n\n ###Bridgit decentralizes the linking of information, enabling the deep researchers to connect all publicly available information on an idea-by-idea basis. This in turn will enable discovery and learning in a fraction of the time and effort of Search.\nBridgers are people who already compulsively research their topics of interest on the web, seeking new information and perspectives that help them understand \"the why.\" The talk about connecting the dots.  They want to create bridges of understanding.\u00a0\n\nFor this demographic, virtually all research is deep search on the Internet, the deep web including information behind paywalls, and in some cases the dark web. Bridgers combine a drive to learn more about a topic with an understanding of keywords, search terms, advanced search expressions, and which search engines are best for specific use cases. They can spend hours a day searching on the internet.\u00a0\n\nBridgers learn the most amazing things. Usually the best that they can do is write a blog or make a YouTube video about what they have learned. But that's a lot of work, especially if you have a day job and the potential exposure is limited if they do not already have an established audience. So they usually end up relegating their amazing discovery to a Google doc or Evernote, texting or emailing it to themselves or to a friend, or posting it on a Telegram group or their Facebook Wall.  Here today, gone tomorrow.\u2026","areas_of_work":["Browsing","Messaging","Productivity","Publishing"],"common_name":"No","tag_line":"Building the Internet of Ideas on Bridge at a Time","url":"https://bridgit.io","github_profile":"bridgitbrowser","github_repo":"Stealth at the moment","organisation":"Bridgit, S.P.C.","maturity":"alpha","topology":"distributed","encryption":"no","stack":["human interface","social","semantic"],"project_type":"Community Engagement|Open Data|Software","license":"Not stated","regional":["United States"],"twitter":"bridgit_io","image":"http://bridgit.io/wp-content/uploads/2018/08/Bridgit-XX.png","closeness":"0.11913359788359777","betweenness":"0.019490999379267536","community":"People who use search a lot, who do a lot of research, bothered by fake news, and/or what to understand \"the why\"","relies_on":["React","larval","Postgresql","DLT"],"degree":5},{"id":"cd7dbc7b-37d4-4594-8ceb-2979a5c0a3e9","label":"HIE of One","type":"Project","tags":["Governance","FatProtocol","Agency","Standards","Blockchain"],"description":"#\n##About HIE of One\n\n ###HIE of One (Health Information Exchange of One) is a volunteer-driven open source project to combine emerging standards for access authorization (Kantara UMA) and emerging standards for blockchain-based self-sovereign identity (DID) into a patient-centered health record infrastructure.","areas_of_work":["AI","CivicTech","Collaboration","Governance","Identity","Policy","Protocol","Self-hosting"],"common_name":"Trustee","url":"http://hieofone.org/","github_profile":"https://github.com/shihjay2/","github_repo":"https://github.com/shihjay2/","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["human interface","social","legal","networking"],"project_type":"Software","license":"CC BY 2.0|CC BY-SA 2.0|GNU GPL v3","twitter":"@agropper","image":"https://s3.amazonaws.com/cloud.kumu.io/accounts/2988/86532/7f0ea4c7-a2aa-4883-a30e-32603c6a110b.png","closeness":"0.05916666666666668","betweenness":"0.00558659217877095","relies_on":["UserManagedAccess(UMA)","DecentralizedIdentifiers","uPort","VerifiableCredentials","FHIR"],"degree":5},{"id":"7fab3f46-3fac-486d-8b53-94f050c715b8","label":"GNU social","type":"Project","description":"#\n##About GNU social\n\n ###Federated social networking, powered by Ostatus","areas_of_work":["Collaboration","Messaging"],"url":"http://gnu.io/social","organisation":"GNU","maturity":"general public","topology":"decentralized","encryption":"no","stack":["social"],"project_type":"Software","license":"Other","twitter":"@gnusocial","closeness":"0.02685185185185185","betweenness":"0.00074487895716946","relies_on":["php","mysql","apache"],"degree":4},{"id":"71c05d3f-73c8-4b48-be28-f0c8808e3ca1","label":"Subutai(TM) Peer-to-Peer Cloud Computing Platform","type":"Project","tags":["hardware","wallet","mining","router"],"description":"#Conquer the Cloud!\n##About Subutai(TM) Peer-to-Peer Cloud Computing Platform\n\n ###The World\u2019s First Intelligent Peer-to-Peer Cloud Computing Platform that provides Blockchain-powered Cloud Computing, IoT, and cryptocurrency mining for everyone.\nSubutai\u2122 was developed with the aim of disrupting, democratizing, and commoditizing Cloud and IoT services through the following products:\n\nSubutai PeerOS \u2014 Open Source, container-based P2P Cloud and IoT software and firmware.\n\nSubutai Bazaar \u2014 a reputation-based marketplace to sell/rent/trade computing resources and applications, as \u201cthe Airbnb of Cloud and IoT Computing Resources\u201d. The Bazaar contains software products such as the Subutai Blockchain-in-a-Box blueprint.\n\nSubutai Blockchain Router \u2014 power-efficient \u201cgreen\u201d broadband Cloud router and open hardware IoT gateway that serves as a plug-and-play cryptocurrency wallet and mining device.\n\nKHAN\u2122 \u2014 an Ethereum Blockchain-based reserve currency token that is the default and ubiquitous currency across the Subutai Platform.\n\nFocusing on flexibility, users are free to choose to utilize one, some, or all Subutai products.","areas_of_work":["Manufacturing","Collaboration","Cryptography","Distributed Ledgers","Hardware","IoT","Mesh networks","Open hardware","Operating systems","Self-hosting","Smart Contracts"],"common_name":"Subutai(TM)","tag_line":"Conquer the Cloud!","url":"https://subutai.io","github_profile":"An Organization named Subutai","github_repo":"https://github.com/subutai-io/","organisation":"OptDyn, Inc.","maturity":"general public","topology":"distributed","encryption":"yes","stack":["networking","consensus"],"project_type":"Hardware|Software","license":"Apache License v2","regional":["Argentina","Australia","Austria","Belarus","Belgium","Brazil","Bulgaria","Cambodia","Canada","China","Columbia","Finland","France","Georgia","Germany","Greece","Hungary","India","Indonesia","Ireland","Israel","Italy","Japan","Kazakhstan","Kenya","Kuwait","Kyrgyzstan","Latvia","Lithuania","Macedonia","Malaysia","Mexico","Mongolia","Netherlands","NewZealand","Norway","Paraguay","Peru","Philippines","Poland","Romania","Russia","Serbia","Slovenia","SouthAfrica","Spain","Switzerland","Thailand","Turkey","UnitedKingdom","USA","Vietnam"],"twitter":"product: @Subutai_KHAN, corporate: @OptDyn","image":"https://s3.amazonaws.com/cloud.kumu.io/accounts/2988/86532/26989382-4226-43de-b7e4-ffc6f6d7f834.png","closeness":"0.022222222222222223","betweenness":"0.00031036623215394165","relies_on":["SeveralApacheprojects:ApacheKaraf","ApacheSpark"],"degree":4},{"id":"12e21bc2-caa0-4a9b-bc69-8a11e7987975","label":"DIF Identity Hub","type":"Project","description":"#\n##About DIF Identity Hub\n\n ###A Hub for managing all the aspects of digital life. \nBuilt by members of the DIF, the DIF Identity Hub stores personal data in the cloud and syncs with devices and remote instances. Multiple Identity Hubs can be used with different providers/locations, all synchronizing via a standard protocol. This enables secure, interoperable sending of encrypted messages and access to individual application data across multiple providers, hosts, and silos.","areas_of_work":["Identity"],"common_name":"DIF Identity Hub","url":"http://identity.foundation/working-groups","github_profile":"http://identity.foundation/working-groups","github_repo":"https://github.com/decentralized-identity/hubs","organisation":"Decentralized Identity Foundation ","maturity":"concept","topology":"decentralized","encryption":"select one","stack":["human interface","social"],"license":"Apache License v2|Other","closeness":"0.06759259259259262","betweenness":"0.008901303538175047","community":"Dudes","relies_on":["DecentralizedIdentifier","VerifiableCredentials","JSON-LD"],"degree":4},{"id":"145901ad-44c2-4937-9f66-a6066d966c5e","label":"Jolocom","type":"Project","tags":["governance","open-source"],"description":"#own your digital self\n##About Jolocom\n\n ###Jolocom delivers a protocol for people, organizations and machines to autonomously create, manage, and share digital identities.\nWe use blockchain and other decentralized technologies to build a virtual infrastructure that supports self-sovereign identity management by any subject, entity, or object connected to a network. The open source protocol is a universal framework for identity interactions over the internet and is designed to drive adoption of self-sovereign identity\nat global scale as a common resource.\nAnyone and anything with an identity - companies, consumers, public institutions, state citizens, machines - benefits from a system that allows subjects of identity to control and truly own their digital selves. Jolocom\u2019s protocol for self-sovereign identity management finally makes it possible.\nOrganizations of any size can easily deploy our identity management tools to optimize internal and consumer-facing identity verification & access right needs, and ordinary individuals can easily use our tools to store, share, and maintain exclusive control over their personal data and identity attributes. Our protocol even supports machine identity interactions in IoT environments. Whether you\u2019re an individual, organization, or machine, Jolocom helps put you in control of your digital self.","areas_of_work":["Browsing","Database","Distributed Ledgers","Governance","Identity","Protocol","Smart Contracts","Storage"],"common_name":"Jolocom","tag_line":"own your digital self","url":"jolocom.com","github_profile":"https://github.com/jolocom","github_repo":"https://github.com/jolocom","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["consensus"],"project_type":"Software","license":"MIT License","twitter":"@GETJolocom","image":"https://pbs.twimg.com/profile_images/1016660129868079105/1npN1MAq_400x400.jpg","closeness":"0.15814814814814798","betweenness":"0.014649286157666046","relies_on":["Ethereum","IPFS","BingchainDB","Ocean-Protocol"],"degree":4},{"id":"dbc019e7-9287-46fe-80a6-01a8227f54fe","label":"Universal Resolver for Decentralized Identifiers","type":"Project","tags":["DIDs"],"description":"#\n##About Universal Resolver for Decentralized Identifiers\n\n ###Implementation of the DID resolution process; I.e. starting with a Decentralized Identifier (DID), this tool returns the associated DID document, which contains metadata for interacting with the individual, organization, or thing identified by the DID.\nThe DID Universal Resolver is first major project of the 30+ members of the Decentralized Identity Foundation (DIF). DIDs (Decentralized Identifiers) are a foundational standard for decentralized, blockchain-based identity. A DID method is a spec that defines how DIDs are created, read, updated, and deleted (revoked) on a specific blockchain or distributed system. DID methods have been implemented for Bitcoin, Ethereum, Sovrin, IPFS, Veres One, and Blockstack. The Universal Resolver uses Docker-based modules to plug different DID methods into a single codebase. This tool is not an app or service that provides end-user by itself, but it is rather meant to be a basic building block for other projects in the decentralized identity space.","areas_of_work":["Cryptography","Distributed Ledgers","Identity","Protocol"],"common_name":"DID Universal Resolver","url":"https://uniresolver.io/","github_profile":"https://github.com/decentralized-identity/","github_repo":"https://github.com/decentralized-identity/universal-resolver/","organisation":"Decentralized Identity Foundation","maturity":"beta","topology":"distributed","encryption":"no","stack":["semantic","consensus"],"project_type":"Software","license":"Apache License v2","regional":["Austria","USA"],"twitter":"https://twitter.com/DecentralizedID","closeness":"0.051111111111111086","betweenness":"0.004283054003724395","relies_on":["jsonld-java","txref-conversion-java","indy"],"degree":4},{"id":"d2a8d583-358a-4b61-b1b6-6531e00628a6","label":"cabal","type":"Project","description":"#p2p chat for people & their communities\n##About cabal\n\n ###Peer to peer real-time chat\nCabal is real-time chat that doesn't rely on servers and works offline. Each cabal is identified by a secret key, where only people who know the key can find it and participate.","areas_of_work":["Collaboration","Mesh networks","Messaging","Self-hosting"],"tag_line":"p2p chat for people & their communities","github_profile":"cabal-club","github_repo":"https://github.com/cabal-club","maturity":"alpha","topology":"distributed","encryption":"no","stack":["social","networking"],"project_type":"Software","license":"GNU GPL v3|MIT License","regional":["ISC"],"image":"https://avatars1.githubusercontent.com/u/39334929?s=200&v=4","closeness":"0.016666666666666666","betweenness":"0.000186219739292365","relies_on":["dat","hyperdb","kappa-core"],"degree":3},{"id":"ba6ee68d-1279-4bbf-98e7-3f397a344acb","label":"The Dat Project","type":"Project","description":"#Dat is a nonprofit-backed data sharing protocol for applications of the future.\n##About The Dat Project\n\n ###A peer to peer file sharing protocol used as the basis for decentralized web applications\nThe Dat Project imagines a web of commons created by global communities on open and secure protocols. We set out to improve access to public data and created a new protocol along the way, read more at datprotocol.com. In our work on developing Dat, we found a under-served need. Decentralized software has potential to return control of digital information to the people. Today, building peer-to-peer applications presents both technical and ethical challenges but Dat is slowly changing that.\n\nTo encourage people to experiment and innovate with decentralized technology, we aim to make Dat foundational software for peer-to-peer applications \u2013 one that is sponsored by a mission-driven nonprofit. To realize this future, we aim to make Dat good at supporting the core needs of peer-to-peer applications. We hope that with our small but critical focus, we can create a strong building block for the Dat ecosystem.","areas_of_work":["Browsing","CivicTech","Collaboration","Database","Distribution","Protocol","Self-hosting"],"common_name":"Dat","tag_line":"Dat is a nonprofit-backed data sharing protocol for applications of the future.","url":"datproject.org","github_profile":"https://github.com/datproject","github_repo":"https://github.com/datproject","organisation":"Code for Science & Society","maturity":"general public","topology":"distributed","encryption":"yes","stack":["social","networking"],"project_type":"Software","license":"Other OSI-approved license","regional":["UnitedStates","Chile","Argentina","Taiwan","Germany","Canada","UnitedKingdom","Ecuador","Norway","Denmark"],"twitter":"@dat_project","image":"https://datproject.github.io/design/downloads/dat-data-logo.png","closeness":"0.022222222222222223","betweenness":"0.00043451272501551834","degree":3},{"id":"b652eafe-1f8f-440b-b4b0-163f330d653d","label":"Dat TiddlyWiki","type":"Project","description":"#Peer-to-Peer Tiddlywikis\n##About Dat TiddlyWiki\n\n ###An experiment in creating peer-to-peer TiddlyWiki documents that can be updated from multiple devices and by multiple people\nThis is mostly an experiment using some cutting-edge peer-to-peer software libraries. I built it to scratch a personal itch. I use it myself to store personal notes and bits of information I'd like to share on multiple devices.","areas_of_work":["Collaboration","Publishing"],"tag_line":"Peer-to-Peer Tiddlywikis","url":"https://dat-tiddlywiki.glitch.me/","github_profile":"https://github.com/jimpick","github_repo":"https://github.com/jimpick/dat-tiddlywiki","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["consensus"],"project_type":"Software","license":"MIT License","regional":["Mostly myself. I few people have tried it out."],"image":"https://dat-tiddlywiki.glitch.me/img/dat-tiddlywiki-512.png","closeness":"0.022222222222222223","betweenness":"0.00043451272501551834","community":"Currently a solo project.","relies_on":["The Dat Project","TiddlyWiki","Automerge"],"degree":3},{"id":"575364de-74b4-49ed-b7ea-2f2bd104626e","label":"Open Index Protocol","type":"Project","tags":["PublicSpace","UncensorableInternet"],"description":"#A public space for the web.\n##About Open Index Protocol\n)\n ###An open index for any kind of digital media, anchored to a blockchain, with interoperable transport protocols and zero central points of failure.\nOpen Index Protocol (OIP) is a specification for a worldwide database for decentralized publishing, distribution and payments. OIP uses distributed networking and peer-to-peer technology to operate with no central authority: content indexing, file storage/distribution and transaction management are carried out collectively by the network.\n\nOIP is the first permissionless system with a decentralized and transparent index for digital content and protected file persistence. The system uses a Salutary Protocol model, which requires financial incentive at both application and protocol layers, ensuring sustainability and antifragility of the system through open market incentive alignment of all participants.","areas_of_work":["Browsing","Collaboration","Cryptography","Distribution","Protocol","Publishing","Self-hosting","Storage"],"common_name":"OIP","tag_line":"A public space for the web.","url":"https://oip.wiki","github_profile":"oipwg","github_repo":"http://github.com/oipwg","maturity":"beta","topology":"distributed","encryption":"no","stack":["networking","consensus"],"project_type":"Open Data","license":"MIT License","image":"https://github.com/oipwg/artwork/raw/master/oip-wordmark-and-logo.png","closeness":"0.15157407407407392","betweenness":"0.014649286157666046","relies_on":["IPFS","FLOblockchain","Bitcoin"],"degree":3},{"id":"038172fb-bad3-4dde-a280-19d77d6d435a","label":"JSON-LD LInked Contract","type":"Project","description":"#\n##About JSON-LD LInked Contract\n\n ###JLINC (link to \u201cJLINC\u201d https://www.jlinc.com) stands for JSON-LD LInked Contract. It is a new protocol for permissioned data exchange on the Internet. JLINC is expressed in JSON-LD and adds a permission layer to a data graph. This creates \u201cdata provenance\u201d where all parties can prove the chain of custody and agreement for the data they share. \nData permissions can be automated between an individual\u2019s cloud-based service and separate services acting on behalf of other entities. An audit trail can be recorded on any combination of database, log, ledger, or blockchain. The core system consists of several API servers with backend datastores, and an array of use-case-specific front-end applications, mainly javascript SPAs and mobile and desktop apps, to provide a developer-friendly mechanism for establishing data provenance.","areas_of_work":["Identity","Protocol"],"common_name":"JLINC","url":"https://www.jlinc.org","organisation":"JLINC Labs","maturity":"first release","topology":"decentralized","encryption":"yes","stack":["human interface","social"],"license":"Other","closeness":"0.05592592592592591","betweenness":"0.0029174425822470515","relies_on":["JSON-LD","DIDs(optional)"],"degree":3},{"id":"050f021f-6ea1-4334-ad3b-b6d9c0639faf","label":"Verifiable Credentials ","type":"Project","description":"#Verifiable Credentials \n##About Verifiable Credentials \n\n ###open standard for expressing verifiable credentials (like a drivers license or a degree)","areas_of_work":["Identity"],"common_name":"Verifiable Credentials","tag_line":"Verifiable Credentials ","github_repo":"https://github.com/w3c/vc-data-model/","organisation":"W3C","maturity":"null","topology":"null","encryption":"select one","project_type":"Other","license":"Other","closeness":"0.05592592592592591","betweenness":"0.0010459342023587837","relies_on":["DecentralizedIdentifierDID","JSON-LD"],"degree":3},{"id":"8a625375-0899-481a-a03d-f4390fbba35f","label":"Urbit","type":"Project","description":"#Urbit is a secure peer-to-peer network of personal servers, built on a clean-slate system software stack.\n##About Urbit\n\n ###A personal server is a virtual computer which stores your data, runs your apps, and manages your connected devices.\nWe believe controlling your own data, code and identity is the definition of digital freedom. We believe everyone needs digital freedom, not just a few hackers. We believe the only tool needed to solve this problem is a general-purpose server made for human beings.  Your urbit is your cryptographic identity, personal archive, application platform, and device hub. It's as easy to manage as an iPhone.\n\nIn Urbit, network identities are cryptographic property, like Bitcoin. If Bitcoin is money and Ethereum is law, Urbit is land. Urbit is designed to become a digital republic: a network of individually owned nodes with no central point of control. Like a well-planned city, the friendly network is decentralized but connected, safe but free.\n\nAn ordinary person can't manage a Unix server on the Internet. The Unix-Internet platform was a brilliant system, but it's almost 50 years old. Urbit is a new clean-slate, full-stack server. It's implemented on top of the old platform, but it's a sealed sandbox like the browser.","areas_of_work":["Distributed Ledgers","Collaboration","Identity","Cryptography","Currency","Database","Governance","Messaging","Operating systems","Productivity","Protocol","Publishing","Self-hosting","Storage"],"tag_line":"Urbit is a secure peer-to-peer network of personal servers, built on a clean-slate system software stack.","url":"https://urbit.org/","github_profile":"urbit","github_repo":"https://github.com/urbit","organisation":"Tlon","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["human interface","social","legal","semantic","networking","consensus"],"project_type":"Software","license":"MIT License","regional":["USA"],"twitter":"urbit","image":"https://cdn-images.threadless.com/threadless-media/artist_shops/shops/urbit/profile/logo-1489523576-809db97486c8729809b360febc03bf22.png?v=3&d=eyJvbmx5X21ldGEiOiBmYWxzZSwgImZvcmNlIjogZmFsc2UsICJvcHMiOiBbWyJyZXNpemUiLCBbNjAwLCAyNTBdLCB7fV1dfQ==","closeness":"0.11755291005290991","betweenness":"0.009869646182495345","relies_on":["Linux","Ethereum"],"degree":3},{"id":"17e8d32c-2ad3-480d-8de5-e46d380c9c84","label":"Cooby tec, Cooperative Business Systems ","type":"Project","description":"#Cooperative Business Systems\n##About Cooby tec, Cooperative Business Systems \n\n ###A platform cooperative for business-related digital products & services.  Software, research and text foundary.\n#Mission statements #\n\n- Our strategy is to build a best-in-class open source business software platform to manage and promote your organisation infused with blockchain technology\n- Our philosophy is \u201cyou pay what you get\u201d - the costs for our products are reduced to the max. Support is therefore available in additional packages\n- Cooby tec is an agent-centric platform, so the support is mainly done through the agents, which will get all the tooling on the platform to do their job \n- Cooby tec is a technology company whose mission is to empower every organization to achieve more with fewer costs. \n- We strive to create networked opportunities, growth, and impact through our blockchain enabled business platform in every country around the world\n- Together with our clients and external developers we strive to create an innovative community around our products\n- We are active supporters and contributors of OpenSource Software and we avoid to build products that locks in our clients to our company or products\n- Our products and service are streamlined to consume less computer resources than similar services.\n- We call us a sustainable and integrity-driven company","areas_of_work":["Collaboration","Currency","Distributed Ledgers","Governance","Identity","Manufacturing","Messaging","Productivity","Publishing","Storage"],"common_name":"Cooby tec","tag_line":"Cooperative Business Systems","url":"https://cooby.io","github_profile":"https://github.com/lucode","github_repo":"https://github.com/coobyHQ","maturity":"alpha","topology":"decentralized","encryption":"no","stack":["social","networking","consensus"],"project_type":"Software","license":"GNU GPL v3","twitter":"https://twitter.com/coobyHQ","image":"https://cooby.io/web/image/3941","closeness":"0.016666666666666666","betweenness":"0.000186219739292365","community":"Divers","relies_on":["Odoo","WSO2","Stellar"],"degree":3},{"id":"0f123203-306d-42a6-af1e-38a389c80e0c","label":"libp2p","type":"Project","description":"#A modular peer to peer network stack\n##About libp2p\n\n ###Run your network applications free from runtime and address services, independently of their location.\nlibp2p is a networking stack and library modularized out of The IPFS Project, and bundled separately for other tools to use.  \n  \nlibp2p is the product of a long, and arduous quest of understanding -- a deep dive into the internet's network stack, and plentiful peer-to-peer protocols from the past. Building large scale peer-to-peer systems has been complex and difficult in the last 15 years, and libp2p is a way to fix that. It is a \"network stack\" -- a protocol suite -- that cleanly separates concerns, and enables sophisticated applications to only use the protocols they absolutely need, without giving up interoperability and upgradeability. libp2p grew out of IPFS, but it is built so that lots of people can use it, for lots of different projects.","areas_of_work":["Collaboration","Cryptography","Currency","Database","Distributed Ledgers","Distribution","Governance","IoT","Law","Mesh networks","Messaging","Operating systems","Protocol"],"tag_line":"A modular peer to peer network stack","url":"https://libp2p.io","github_profile":"libp2p","github_repo":"https://github.com/libp2p/libp2p","organisation":"Protocol Labs","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["networking"],"project_type":"Software","license":"MIT License","twitter":"@libp2p","image":"https://raw.githubusercontent.com/libp2p/libp2p/master/logo/white-bg-2.png","closeness":"0.15620370370370348","betweenness":"0.02793296089385475","degree":3},{"id":"7214a976-4d59-4a6f-884c-54e46507cec5","label":"Aletheia","type":"Project","tags":["OpenAccess","DAO"],"description":"#A Decentralised, Open Access, Publishing Platform for Scientific Research\n##About Aletheia\n\n ###Aletheia is software for getting science published and into the hands of everyone, for free. It's a decentralised and distributed database used as a publishing platform for scientific research.\nIn short, Aletheia is software for getting science published and into the hands of everyone, for free. It's a decentralised and distributed database used as a publishing platform for scientific research.\n\nSo, Aletheia is software. But software without people is nothing. To comprehensively answer the question what is Aletheia, Aletheia is software surrounded by a community of people who want to change the world through open access to scientific knowledge.\n\nFor a more in depth explanation, Aletheia is an Ethereum Blockchain application utilising IPFS for decentralised storage that anyone can upload documents to, download documents from, that also handles the academic peer review process. The application runs on individual PCs, all forming part of the IPFS database. This gives us an open source platform that cannot be bought out by the large publishers (and any derivatives of the platform source code must also be open source) that should also be hard to take down due to database nodes being spread across the globe in multiple legal jurisdictions. Aletheia is designed to be a resilient platform run transparently by the community, not some black box corporation or editorial board, meaning all us\u2026","areas_of_work":["CivicTech","Collaboration","Database","Distributed Ledgers","Distribution","Governance","Publishing","Self-hosting","Smart Contracts","Storage"],"common_name":"Aletheia","tag_line":"A Decentralised, Open Access, Publishing Platform for Scientific Research","url":"https://aletheia-foundation.io/","github_profile":"aletheia-foundation","github_repo":"https://github.com/aletheia-foundation","organisation":"Aletheia Foundation","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["semantic","networking","consensus"],"project_type":"Software","license":"GNU GPL v3","twitter":"@aletheia_f","image":"https://cloud.githubusercontent.com/assets/24201238/24583976/ced4c43e-179f-11e7-9c40-c0988c346f55.png","closeness":"0.15444444444444425","betweenness":"0.009745499689633771","relies_on":["Ethereum","IPFS"],"degree":3},{"id":"5e4a0e63-1ef8-4b36-ad99-4c92222d89cd","label":"Subutai(tm) Blockchain Router","type":"Project","description":"#\n##About Subutai(tm) Blockchain Router\n\n ###18 Watt Broadband Router (Hardwired ETHERNET and 802.11b/g/n), RAID enhanced Networks Attached Storage (NAS), IoT gateway, green cryptocurrency mining, TPM Ultra-Security\nA highly efficient (18 Watt) and expandable broadband router that is also an IoT gateway, NAS server, and cryptocurrency mining system that uses an FPGA for efficient and flexible mining.  Using a TPM processor it inspects every packet passing through the system for malware using fuzzy logic.","areas_of_work":["Cryptography","Currency","Distributed Ledgers","Distribution","Hardware","IoT","Manufacturing","Mesh networks","Messaging","Open hardware","Operating systems","Self-hosting","Smart Contracts","Storage"],"common_name":"Subutai","url":"https://subutai.io/router.html","github_profile":"subutai-attic","github_repo":"https://github.com/subutai-attic/liquid-router","organisation":"OptDyn, Inc.","maturity":"general public","topology":"distributed","encryption":"yes","stack":["networking"],"project_type":"Hardware","license":"MIT License","regional":["Brazil","Turkey"],"closeness":"0.016666666666666666","betweenness":"0","relies_on":["Subutai(TM) Peer-to-Peer Cloud Computing Platform"],"degree":2},{"id":"6b9f2033-c33d-43b8-848e-5b2c2551b397","label":"UBOS","type":"Project","description":"#Linux distro for personal servers and Indie IoT devices\n##About UBOS\n\n ###Makes administration of user-owned servers much simpler\nWant to keep your data at home instead of handing it over to a cloud overlord? But dreading server maintenance. UBOS makes it simple.","areas_of_work":["Distribution","IoT","Operating systems","Productivity","Publishing","Self-hosting"],"tag_line":"Linux distro for personal servers and Indie IoT devices","url":"https://ubos.net/","github_profile":"https://github.com/uboslinux","github_repo":"https://github.com/uboslinux","organisation":"Indie Computing Corp.","maturity":"beta","topology":"distributed","encryption":"yes","project_type":"Software","license":"Apache License v2|GNU GPL v2|GNU GPL v3|MIT License|Modified BSD|Other OSI-approved license|Other","twitter":"@uboslinux","image":"https://ubos.net/images/ubos-160x160.png","closeness":"0.011111111111111112","betweenness":"0.00006207324643078833","relies_on":["Arch Linux"],"degree":2},{"id":"b129ac6c-0274-41e0-8a99-d2c137d560d9","label":"Matrix","type":"Project","tags":["distributed","chat","communications","federated","interoperable"],"description":"#\n##About Matrix\n\n ###Matrix\u2019s initial goal is to fix the problem of fragmented IP communications: letting users message and call each other without having to care what app the other user is on - making it as easy as sending an email. \n# What is Matrix?\n\nMatrix is an open standard for interoperable, decentralised, real-time communication over IP. It can be used to power Instant Messaging, VoIP/WebRTC signalling, Internet of Things communication - or anywhere you need a standard HTTP API for publishing and subscribing to data whilst tracking the conversation history.\n\nMatrix defines the standard, and provides open source reference implementations of Matrix-compatible Servers, Clients, Client SDKs and Application Services to help you create new communication solutions or extend the capabilities and reach of existing ones.\n\n# What is Matrix's Mission?\n\nMatrix\u2019s initial goal is to fix the problem of fragmented IP communications: letting users message and call each other without having to care what app the other user is on - making it as easy as sending an email.\n\nThe longer term goal is for Matrix to act as a generic HTTP messaging and data synchronisation system for the whole web - allowing people, services and devices to easily communicate with each other, empowering users to own and control their data and select the services and vendors they want to use.","areas_of_work":["CivicTech","Identity","Collaboration","Cryptography","Distributed Ledgers","Distribution","Governance","IoT","Messaging","Protocol","Publishing","Self-hosting","Smart Contracts"],"url":"https://matrix.org/","github_profile":"https://github.com/matrix-org/","github_repo":"https://github.com/matrix-org/matrix-doc","maturity":"general public","topology":"decentralized","encryption":"yes","stack":["human interface","social","networking","consensus"],"project_type":"Software","license":"Apache License v2","regional":["UK","France","Germany","USA","Finland"],"twitter":"matrixdotorg","image":"https://matrix.org/blog/wp-content/uploads/2015/01/logo1.png","closeness":"0.11764550264550254","betweenness":"0.004965859714463066","community":"Our contributors are globally distributed, often with a technology focus.","relies_on":["python","go"],"degree":2},{"id":"a49a8a7c-6e49-4e12-816d-0a81ca9eb7ca","label":"bunsanweb","type":"Project","tags":["programming","browser"],"description":"#\n##About bunsanweb\n\n ###Toward the web of programs, make your written scripts hyperlinkable, processible, and emergent endpoints on your browsers.\nbunsanweb is a collection of technologies created to realize the new concept of a \"Web of Programs\".\n\n>> A world in which links in documents are able to to freely harness the power of to Web processing programs.\n\nWe've designed:\n\n- Endpoints, that make browser tabs running  JavaScript hyperlinkable\n- Hyperlinks, as first-class objects with metadata with HTML as a container of hyperlinks\n- The ability to Map linked Resources for URL semantics onto endpoint scripts, from local resources all the way to universal resources\n- A single federated universal stream for open events shared by emergent endpoints","areas_of_work":["Messaging","Self-hosting"],"common_name":"bunsanweb","url":"https://bunsanweb.github.io/","github_profile":"https://github.com/bunsanweb","github_repo":"https://github.com/bunsanweb/bunsanweb","maturity":"concept","topology":"distributed","encryption":"no","stack":["human interface","networking"],"project_type":"Software","license":"GNU GPL v3","image":"https://bunsanweb.github.io/img/bunsanweb_500_smt.png","closeness":"0.09473544973544969","betweenness":"0.004965859714463066","relies_on":["webbrowser","node.js"],"degree":2},{"id":"49c6d755-b841-4729-b687-96de13b32a74","label":"Holo","type":"Project","description":"#Where the Crowd is the Cloud\n##About Holo\n\n ###Holo is a bridge to link our advanced crypto technology, Holochain, and everyday users.\nHolo provides a way to unleash the enormous idle capacity in everyone\u2019s computers. This gives us the power to build vibrant cloud hosting communities that will challenge how the Internet monopolies control our data and our interactions. Holo offers each of us the ability to participate by sharing, earning, and building the future of the web.\n\nThe Holo\u200b ecosystem relies on hosts that provide processing and storage for distributed applications\nwhile earning redeemable credits. Hosts are paid in Holo's\u200b crypto-credits, called Holo fuel\u200b, which are efficiently designed to transact a high volume of micro-transactions. Holo fuel\u200b functions by enabling the long-proven standardized practice of double-entry accounting with layers of cryptographic assurance on top of it.\n\nRead the Holo Green Paper and Currency Paper at the following link for more details:\nhttps://holo.host/whitepapers/","areas_of_work":["Browsing","Currency","Distributed Ledgers","Hardware","IoT","Self-hosting","Smart Contracts","Storage"],"tag_line":"Where the Crowd is the Cloud","url":"https://holo.host/","organisation":"Holo.Host","maturity":"concept","topology":"distributed","encryption":"no","stack":["human interface","consensus"],"project_type":"Hardware|Software","license":"Other","regional":["Canada","UnitedStates","Germany","Australia","India","UnitedKingdom","Russia"],"twitter":"H_O_L_O_","image":"https://pbs.twimg.com/profile_images/937033951201366016/V_sr4wTk_400x400.jpg","closeness":"0.10200396825396811","betweenness":"0","relies_on":["Holochain"],"degree":2},{"id":"1ab2ae22-66f4-489a-833e-84041d9f7601","label":"Protocol Labs","type":"Project","description":"#A research, development, and deployment institution for improving Internet technology. \n##About Protocol Labs\n\n ###Protocol Labs is a research, development, and deployment institution for improving Internet technology. Protocol Labs leads groundbreaking internet projects, such as IPFS, the decentralized web protocol; Filecoin, a cryptocurrency incentivized storage network; and libp2p, a modular network stack for peer-to-peer apps and systems. Protocol Labs works openly, and is focused on the creation of value at a massive scale. \n### Company\n\nProtocol Labs is a research, development, and deployment institution for improving Internet technology. Protocol Labs leads groundbreaking internet projects, such as IPFS, the decentralized web protocol; Filecoin, a cryptocurrency incentivized storage network; and libp2p, a modular network stack for peer-to-peer apps and systems. Protocol Labs works openly, and is focused on the creation of value at a massive scale.\n\n### Open Source\n\nProtocol Labs works on a growing number of Open Source projects. The major technology stacks we produce are developed entirely Open Source, from initial research, through implementation development, and into wide deployment. The communities we lead are open, welcoming, and inclusive. We invite you to get involved; join us on GitHub!\n\n### History\n\nProtocol Labs was founded on May 2014, by Juan Benet, inventor of IPFS and Filecoin. That summer, we participated in the YCombinator program (S14). Protocol Labs r\u2026","areas_of_work":["AI","Browsing","CivicTech","Collaboration","Cryptography","Currency","Database","Distributed Ledgers","Distribution","Governance","Hardware","Identity","IoT","Law","Mesh networks","Messaging","Operating systems","Policy","Productivity","Protocol","Publishing","Self-hosting","Smart Contracts","Storage"],"tag_line":"A research, development, and deployment institution for improving Internet technology. ","url":"https://protocol.ai","github_profile":"protocol","maturity":"general public","topology":"distributed","encryption":"select one","stack":["human interface","social","legal","semantic","networking","consensus"],"project_type":"Community Engagement|Open Data|Software|Other","twitter":"@protocollabs","image":"https://s3.amazonaws.com/cloud.kumu.io/accounts/2988/86532/bd511bdf-f440-4ac0-ab89-bc98e57d8d07.png","closeness":"0.14879629629629612","betweenness":"0","degree":2},{"id":"a4d57ba9-b007-4c4e-931e-ec325e2e0c62","label":"CASSIS","type":"Project","tags":["universal","client","server","script","language"],"description":"#CASSIS is universal javascript/PHP that works on the client and the server for scalable application logic. http://cassisjs.org\n##About CASSIS\n\n ###CASSIS stands for: client and server scripting implementation subset. CASSIS Project is universal javascript (JS) that works on the client and the server for scalable application logic. The primary use-case is writing code to implement application logic that runs in browsers, especially dynamic interfaces that make use of XMLHTTPRequest (XHR/AJAX/AHAH), and also runs on web servers.","areas_of_work":["Browsing","Collaboration","Publishing","Storage"],"common_name":"CASSIS","tag_line":"CASSIS is universal javascript/PHP that works on the client and the server for scalable application logic. http://cassisjs.org","url":"http://cassisjs.org","github_profile":"https://github.com/tantek","github_repo":"https://github.com/tantek/cassis","maturity":"alpha","topology":"null","encryption":"no","stack":["human interface","social","semantic"],"project_type":"Software","license":"CC BY-SA 2.0","regional":["USA","UK","Germany"],"twitter":"cassisjs","image":"https://twitter.com/cassisjs/profile_image?size=original","closeness":"0.019444444444444445","betweenness":"0.00031036623215394165","relies_on":["PHP","JS"],"degree":2},{"id":"3d9a4f8c-45ca-4f68-8662-6f240c1e3db3","label":"COALA IP","type":"Project","tags":["music","film","art","licensing","copyright","copyleft"],"description":"#\n##About COALA IP\n\n ###COALA IP is an open specification for describing, registering, and licensing intellectual property on decentralized systems, especially blockchains.\n The COALA IP group is collaborating to design and implement a free and open specification for representing and licensing intellectual property. COALA IP's goal is to establish open, free, and easy-to-use ways to record attribution information and other metadata about works, assign or license rights, mediate disputes, and authenticate claims by others. We believe there should be a global standard at the data level, without the need for centralized control.","areas_of_work":["Collaboration","Distribution","Law","Smart Contracts"],"url":"https://www.coalaip.org/","github_repo":"https://github.com/coalaip/","organisation":"COALA","maturity":"first release","topology":"null","encryption":"yes","stack":["legal","semantic"],"project_type":"Open Data|Other","license":"Apache License v2|CC BY-SA 2.0","regional":["germany","us","uk","france"],"image":"https://static1.squarespace.com/static/580e260dcd0f6890be647e1f/t/580f4252414fb5635eb24925/1484906053186/?format=1500w","closeness":"0.11468253968253968","betweenness":"0.004965859714463066","relies_on":["IPLD"],"degree":2},{"id":"c3ad2ab9-c5cc-4027-96b1-b211137a33e1","label":"Decentralized Identifier","type":"Project","tags":["identity","identifier","decentralizedidentifier"],"description":"#\n##About Decentralized Identifier\n\n ###Standard for creating decentralized identifiers owned and controlled by people (or organizations) not a centralized authority.","areas_of_work":["Identity"],"common_name":"DID","url":"https://w3c-ccg.github.io/did-spec/","github_profile":"https://github.com/msporny","github_repo":"https://github.com/w3c-ccg/did-spec","organisation":"W3C","maturity":"alpha","topology":"null","encryption":"yes","project_type":"Other","license":"Other","closeness":"0.052222222222222205","betweenness":"0.00022242913304365816","community":"I'll pass. They look like most tech communities. Really male and white with a weird fetish for wanting to help refugees while ignoring the one woman of color who showed up once. Yeah. There is lots of work to do on white & male  privilege here and like everywhere else. mostly they are entirely unconscious of it. ","relies_on":["JSON-LD"],"degree":2},{"id":"0551c49f-4289-4007-b5cb-b897c69ac18d","label":"Bunsen Browser","type":"Project","description":"#Android web browser for the P2P Dat Web\n##About Bunsen Browser\n\n ###Bunsen Browser is an experimental web browser for Android that allows users to explore the P2P Dat Web,\nThis is for anyone looking for an alternative to the centralized Internet of today.","areas_of_work":["Browsing","Publishing","Self-hosting","Storage"],"tag_line":"Android web browser for the P2P Dat Web","url":"https://bunsenbrowser.github.io","github_profile":"https://github.com/bunsenbrowser","github_repo":"https://github.com/bunsenbrowser/bunsen","maturity":"beta","topology":"distributed","encryption":"yes","stack":["human interface"],"project_type":"Software","license":"MIT License","image":"https://avatars2.githubusercontent.com/u/30543013?s=200&v=4","closeness":"0.011111111111111112","betweenness":"0.00006207324643078833","relies_on":["DatProject","Cordova"],"degree":2},{"id":"19bfb81b-da07-454d-84b1-7a6bba6cdd48","label":"BaseParadigm","type":"Project","description":"#\n##About BaseParadigm\n\n ###Graph database and graphical generic shell for the distributed web.","areas_of_work":["Collaboration","Database","Productivity","Publishing","Self-hosting","Storage"],"url":"http://baseparadigm.org/","github_profile":"travisfw","maturity":"alpha","topology":"distributed","encryption":"no","stack":["human interface","social","semantic"],"project_type":"Software","license":"GNU GPL v3","twitter":"trvisfw","closeness":"0.011111111111111112","betweenness":"0.00006207324643078833","relies_on":["filesystem","rsync"],"degree":2},{"id":"bf00bfa4-c028-4c4f-ab34-0c3f5d234fb6","label":"DID Auth","type":"Project","description":"#Authentication \n##About DID Auth\n\n ###Authentication of a DID - does the person own it or not?","areas_of_work":["Identity"],"common_name":"DID Auth","tag_line":"Authentication ","url":"https://github.com/WebOfTrustInfo/rebooting-the-web-of-trust-spring2018/blob/master/draft-documents/did_auth_draft.md","github_profile":"https://github.com/peacekeeper","github_repo":"https://github.com/decentralized-identity/did-auth-relying-party","organisation":"Verifiable Crednetials? ","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["human interface","social"],"project_type":"Other","license":"Other","closeness":"0.011111111111111112","betweenness":"0.00006207324643078833","relies_on":["Verifiable Credentials"],"degree":2},{"id":"7afad370-fe8b-4a81-9562-8fac46b1ea54","label":"Kiva Protocol: Decentralized Identity and Credit Transaction History","type":"Project","description":"#Financial inclusion platform for the world\u2019s unbanked\n##About Kiva Protocol: Decentralized Identity and Credit Transaction History\n\n ###There are nearly 2 billion people in the world who are not able to access the formal financial system due to either a lack of identity or verifiable credit history. Kiva protocol aims to end this financial exclusion.\nThere are nearly 2 billion people in the world who are not able to access the formal financial system due to either a lack of identity or verifiable credit history. Kiva protocol aims to allow people to carry self-sovereign id in a digital wallet for fulfilling KYC (Know Your Customer) by banks. It also allows for carrying verifiable claims of past credit transactions and enabling the choice to expose those to potential credit providers in a way in which the financial institutions can trust the data and be more open to extending credit.","areas_of_work":["Governance","Identity"],"common_name":"Kiva Protocol","tag_line":"Financial inclusion platform for the world\u2019s unbanked","github_profile":"github.com/kiva","organisation":"Kiva Microfunds","maturity":"alpha","topology":"decentralized","encryption":"yes","stack":["social","legal"],"project_type":"Other","image":"https://www-kiva-org.global.ssl.fastly.net/cms/kiva_logo_2.png","closeness":"0.011111111111111112","betweenness":"0.00006207324643078833","relies_on":["Hyperledger"],"degree":2},{"id":"b56b04d0-e9f5-4baf-a38d-dfcbd7da18bd","label":"Hyperledger Project","type":"Project","description":"#\n##About Hyperledger Project\n\n ###Hyperledger is an open source collaborative effort created to advance cross-industry blockchain technologies.","areas_of_work":["Distributed Ledgers","Governance","Identity","IoT","Manufacturing","Smart Contracts"],"common_name":"Hyperledger","url":"https://hyperledger.org/","github_profile":"https://github.com/hyperledger","github_repo":"https://github.com/hyperledger","organisation":"The Linux Foundation","maturity":"null","topology":"null","encryption":"no","stack":["networking","consensus"],"project_type":"Software","license":"Apache License v2","twitter":"hyperledger","image":"https://avatars3.githubusercontent.com/u/7657900?s=400&u=028bd7bfe2b2eb9510f749739f7cec601f70b624&v=4","closeness":"0.005555555555555556","betweenness":"0","degree":1},{"id":"8cd148eb-3a40-4184-aeb3-6749e5102496","label":"Blockstack","type":"Project","description":"#A New Internet for Decentralized Apps\n##About Blockstack\n\n ###Blockstack is a new internet for decentralized apps that you access through the Blockstack Browser. With Blockstack, there is a new world of apps that let you own your data and maintain your privacy, security and freedom.\nBlockstack uses the lower layers of the traditional internet and focuses on decentralizing the application layer. Blockstack provides key tools and infrastructure to developers enabling decentralized storage and decentralized authentication & identity. Developers build single-page applications in JavaScript then plug into user-run APIs, which eliminates centralized points of control. Users run decentralized apps through the Blockstack browser and give explicit read/write permissions to their data. Information is encrypted and stored on users\u2019 personal devices. There are no middlemen, no passwords, and no massive data silos to breach.","areas_of_work":["Browsing","Database","Distributed Ledgers","Identity","Protocol","Storage"],"tag_line":"A New Internet for Decentralized Apps","url":"https://blockstack.org/","github_profile":"https://github.com/muneeb-ali","github_repo":"https://github.com/blockstack/","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["social","networking"],"project_type":"Software","license":"GNU GPL v3|MIT License|MPL v2.0","twitter":"@blockstack","image":"https://pbs.twimg.com/profile_images/837047342863888384/FjKeM4Aa_400x400.jpg","closeness":"0.09526455026455023","betweenness":"0","degree":1},{"id":"e9134701-2a5c-4577-b557-186037a62bbe","label":"IndieAuth","type":"Project","description":"#OAuth for the open web\n##About IndieAuth\n\n ###IndieAuth enables people and businesses to maintain control of their online identity by using their own web addresses to sign in to applications.\nIndieAuth is a decentralized identity protocol built on top of OAuth 2.0. This allows individual websites like someone's own WordPress or Mastodon instance to become its own identity provider. Both users and applications are identified by URLs, avoiding the need for getting API keys or users making new accounts.","areas_of_work":["Identity"],"tag_line":"OAuth for the open web","url":"https://indieauth.net/","github_profile":"https://github.com/indieweb","github_repo":"https://github.com/indieweb/indieauth","maturity":"general public","topology":"decentralized","encryption":"no","stack":["social"],"project_type":"Other","license":"CC0","regional":["US","Germany","Australia","Netherlands","Sweden","UK","Iceland","Canada","France","Ireland","Italy"],"twitter":"@Indie_Auth","image":"https://indieauth.net/assets/indieauth-logo-twitter.png","closeness":"0.005555555555555556","betweenness":"0","relies_on":["OAuth 2.0"],"degree":1},{"id":"aaa9df15-3939-4713-86cb-35548cf34a0b","label":"Knapsack For Hope","type":"Project","tags":["satellite","connectivity","circumvention","anticensorship"],"description":"#Reach beyond communication barriers\n##About Knapsack For Hope\n\n ###Knapsack for Hope protocol allow us to transfer data using commercial TV channels without obtaining new hardware\nKnapsack for Hope is a satellite file casting technology that leverages common satellite equipment to deliver digital content without relying on access to the internet.","areas_of_work":["Browsing","CivicTech","Collaboration","Cryptography","Distribution","Mesh networks","Protocol","Publishing"],"common_name":"Knapsack","tag_line":"Reach beyond communication barriers","url":"https://knapsackforhope.org/","organisation":"NetFreedom Pioneers","maturity":"general public","topology":"decentralized","encryption":"no","stack":["networking"],"project_type":"Software","regional":["Iran","Iraq","Afghanistan"],"twitter":"@NFPmedia","image":"https://static1.squarespace.com/static/58e67546f7e0ab98f4f33eb6/t/5ac69a191ae6cfcace1613dc/1534377025449/?format=1500w","closeness":"0.005555555555555556","betweenness":"0","degree":1},{"id":"0a047aaa-3748-4cf5-af44-eff917a4c3c5","label":"Libre.fm","type":"Project","description":"#Free software music communities\n##About Libre.fm\n\n ###Share your listening habits and discover new music","areas_of_work":["Database"],"tag_line":"Free software music communities","url":"http://libre.fm","organisation":"FooCorp","maturity":"general public","topology":"decentralized","encryption":"no","stack":["social"],"project_type":"Community Engagement","license":"Other","twitter":"@librefm","closeness":"0.005555555555555556","betweenness":"0","degree":1},{"id":"054bb46d-2022-4b1d-8e8f-510ab65d6c55","label":"Namecoin","type":"Project","description":"#Decentralized secure names.\n##About Namecoin\n\n ###Namecoin is a decentralized naming system that has a global namespace and human-meaningful names.  Its most common use cases are a decentralized alternative to the DNS and a decentralized public key infrastructure.\nNamecoin is a decentralized naming system that has a global namespace and human-meaningful names.  Its most common use cases are a decentralized alternative to the DNS and a decentralized public key infrastructure.\n\nNamecoin is unique among blockchain-based naming systems in that Namecoin stays as close to the Bitcoin codebase and threat model as possible.  For example, Namecoin uses Hashcash-SHA256D mining and supports lightweight SPV clients.","areas_of_work":["Browsing","Cryptography","Distributed Ledgers","Identity","Mesh networks","Messaging"],"tag_line":"Decentralized secure names.","url":"https://www.namecoin.org/","github_profile":"https://github.com/namecoin","github_repo":"https://github.com/namecoin","maturity":"beta","topology":"distributed","encryption":"yes","stack":["human interface","social","networking","consensus"],"project_type":"Software","license":"Apache License v2|GNU GPL v3|MIT License","twitter":"https://twitter.com/Namecoin","image":"https://raw.githubusercontent.com/namecoin/namecoin-graphics/master/png/namecoin-coin_500px.png","closeness":"0.09209656084656075","betweenness":"0","relies_on":["Bitcoin"],"degree":1},{"id":"bfe2a170-b484-48a5-941f-628313785622","label":"AKASHA","type":"Project","description":"#Decentralized Social Media Network\n##About AKASHA\n\n ###We believe that freedom of expression, access to information, and privacy are fundamental human rights that should be respected on the Internet as well as in real life. Through AKASHA, we want to demonstrate that it is possible to achieve this by enshrining basic human rights in code and approaching things differently.\nAs a word, AKASHA ( [a\u02d0ka\u02d0\u0283\u0259], \u0906\u0915\u093e\u0936) has roots in Sanskrit and means \u201cether\u201d in both its elemental and metaphysical senses.\n\nThe ancient Sanskrit-speaking civilization envisioned akasha as a metaphysical information network connecting humanity with itself and infinite knowledge. In this paradigm, thoughts, ideas, feelings, and experiences are stored forever and shared through akasha, the universal database connecting multiple planes of existence.\n\nIn today\u2019s blockchain realm, AKASHA is a social and technological experiment enabling our collective memory, feelings and ideas to echo freely throughout humanity\u2019s existence. By fusing Ethereum with the Inter-Planetary File System, we explore the implications and applications of a permanent Web in the context of freedom of expression, creative perpetuity, and privacy for a better home of Mind.","areas_of_work":["Browsing","Collaboration","Distribution"],"tag_line":"Decentralized Social Media Network","url":"https://akasha.world/","github_repo":"https://github.com/AkashaProject","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["social","consensus"],"project_type":"Community Engagement|Software","license":"MPL v2.0","regional":["manycountriesintheamericas","europe","andasia."],"twitter":"AkashaProject","image":"https://pbs.twimg.com/profile_images/727191672526790656/yYMVWgel_400x400.jpg","closeness":"0.11014550264550249","betweenness":"0","relies_on":["ethereum"],"degree":1},{"id":"a8d726ce-ab91-4c1a-a925-fe9f664b3292","label":"The InfoCentral Project","type":"Project","description":"#Information is the Platform\n##About The InfoCentral Project\n\n ###InfoCentral is a software platform that makes well-structured information the center of computing, enabling greater interoperability, collaboration, and fluidity.\nInfoCentral is an information-centered architecture and platform for future software and a decentralizable internet. It is foremost concerned with data portability, semantics, and interoperability. Information itself should be the platform -- a neutral foundation that software and networks can evolve around. InfoCentral takes a clean-slate, full-stack platform approach that is not bound to legacy web technologies, though bridges can be built for compatibility. The project vision is to innovate beyond existing internet and web paradigms.","areas_of_work":["AI","Browsing","CivicTech","Collaboration","Cryptography","Database","Distribution","Identity","IoT","Messaging","Operating systems","Productivity","Protocol","Publishing","Self-hosting","Storage"],"common_name":"InfoCentral","tag_line":"Information is the Platform","url":"https://infocentral.org","maturity":"concept","topology":"null","encryption":"yes","stack":["human interface","social","legal","semantic","networking","consensus"],"project_type":"Open Data|Software","license":"Apache License v2|CC BY-SA 2.0","image":"https://infocentral.org/Graphics/InfoCentral-logobox.png","closeness":"0.005555555555555556","betweenness":"0","relies_on":["Semantic Web"],"degree":1},{"id":"8fcf3026-9c73-48bf-973c-79b48e6f515b","label":"User Managed Access","type":"Project","description":"#\n##About User Managed Access\n\n ###Supporting individuals accessing their data in a coordinated way across several areas.","areas_of_work":["Identity"],"common_name":"UMA ","url":"https://kantarainitiative.org/confluence/display/uma/Home","organisation":"Kantara","maturity":"beta","topology":"decentralized","encryption":"yes","stack":["human interface","social"],"project_type":"Other","license":"Other","closeness":"0.005555555555555556","betweenness":"0","degree":1},{"id":"b99f34b4-653e-4718-b2da-ab6e27c369f6","label":"DAOstack - Decentralized Governance","type":"Project","tags":["coop","Dapps","DAO","tokenomics","prediction"],"description":"#An operating system for collective intelligence\n##About DAOstack - Decentralized Governance\n\n ### DAOstack powers decentralized companies, funds and markets to make fast and innovative decisions at scale.\nWe enable decentralized budget and rewarding management for collectives by proposing and voting using Alchemy.  Arc allows decentralizing ownership of DApps.  Holographic Consensus powers collective decision making DApps, by incentivizing the collective attention.","areas_of_work":["Law","Distribution","Browsing","Collaboration","Cryptography","Currency","Distributed Ledgers","Governance","Identity","Mesh networks","Operating systems","Policy","Productivity","Protocol","Publishing","Smart Contracts"],"common_name":"DAOstack","tag_line":"An operating system for collective intelligence","url":"https://daostack.io/","github_profile":"https://github.com/daostack","github_repo":"https://github.com/daostack","maturity":"beta","topology":"decentralized","encryption":"yes","stack":["human interface","social","legal","networking","consensus"],"project_type":"Community Engagement|Software","license":"GNU GPL v3","regional":["Germany","Israel","US"],"twitter":"https://twitter.com/daostack","image":"https://daostack.io/assets/glyph-ee794818656d1954a59e7d049e54c5e8f035733f601636126487af8bf66b9a12.png","closeness":"0.005555555555555556","betweenness":"0","community":"Multi-national, very diverse group of people: innovators, entrepreneurs, academics, social activists, policy makers, tech enthusiasts, investors, young and old, men and women. ","relies_on":["Etheruem"],"degree":1},{"id":"2034b919-0958-4332-baf1-71db158bb264","label":"The Immigrant Yarn Project","type":"Project","tags":["Art","craftivism","quietactivism","politicalactivism","craft","publicart"],"description":"#The Nation's largest crowd-sourced work of art honoring immigrants.\n##About The Immigrant Yarn Project\n\n ###The Immigrant Yarn Project is a purely democratic (by the people) and colossal work of public art, representing a cross section of the American experience. We think it's time to rise above division and come together to celebrate what we all have in common - citizenry in a nation composed of diverse backgrounds, families, politics, faiths, identities and ideas. \nThe Immigrant Yarn Project (IYP) is the largest work of crowd sourced art in the country but it is not just a massive work of public art, it is a massive work of community building. We have started knitting circles at retirement centers, and high schools. We have hosted pompom shacks at museums and street fairs. Girl Scouts, middle schoolers, millennials gathering for Passover, and SF Gay Men\u2019s Knitting have all participated. We will be at community centers, music festivals and street fairs throughout the summer and fall - teaching and making pieces of yarn art with every community the Bay Area has to offer. And the word is out. We are now receiving pieces from as far away as Maine, Boston and Miami.\nAs these pieces of yarn art arrive from around the country, they are assembled and sewn into large panels of one of three dimensions; 36\u201d x 48\u201d, 36\u201d x 60\u201d and 36\u2019x72\u201d. These panels are then wrapped around columns of the same height. As of the writing of this proposal we have over 30 completed columns, on our way to \u2026","areas_of_work":["Policy"],"common_name":"No","tag_line":"The Nation's largest crowd-sourced work of art honoring immigrants.","url":"www.immigrantyarnproject.org","organisation":"Enactivist","maturity":"general public","topology":"centralized","encryption":"no","stack":["social"],"project_type":"Community Engagement","regional":["USA","England","Canada","Mexico","Ireland","China","India","Serbia","France","andmoreaddeddaily."],"twitter":"@enactivist","image":"https://i.imgur.com/g3yUevR.jpg","closeness":"0.005555555555555556","betweenness":"0","community":"Our contributors include immigrants and their descendants - old and young, rich and poor, educated and not  - from every corner of the country representing almost every country under the sun.","degree":1},{"id":"45025d5f-4971-4d0a-8edf-37b82606b757","label":"New Node","type":"Project","description":"#Decentralized Content Distribution Network \n##About New Node\n\n ###NewNode is a decentralized content delivery network; faster, secure, censorship-proof, and decentralized.\nNewNode is the premier decentralized peer-to-peer content delivery protocol, enabling data distribution free from censorship, spying, and attack.\n\nNewNode seamlessly builds a decentralized content distribution network which is quickly and easily deployed by publishers, transparent to users, and greatly improves overall network performance.\n\n\u2022 NewNode radically democratizes content distribution by leveraging the power of decentralized peer-to-peer networks.\n\u2022 NewNode allows app content to reach users even if the source is blocked or censored.\n\u2022 NewNode is a fast and reliable content distribution system uniquely resistant to censorship, DDoS attacks, and\u2028other types of disruption.\n\u2022 NewNode is built using secure industry-wide standards and takes advantage of BitTorrent\u2019s 250 Million user base to bootstrap its distribution network.\n\u2022 NewNode is quick and easy for app developers to implement and invisible to the end user.","areas_of_work":["Distribution","Mesh networks","Protocol","Self-hosting"],"common_name":"newnode","tag_line":"Decentralized Content Distribution Network ","url":"http://newnode.com","github_profile":"https://github.com/clostra","github_repo":"https://github.com/clostra/newnode","organisation":"Clostra","maturity":"general public","topology":"distributed","encryption":"yes","stack":["networking"],"project_type":"Software","license":"GNU GPL v2","regional":["Russia","China","USA"],"image":"http://newnode.com/assets/images/newnode1.png","closeness":"0.005555555555555556","betweenness":"0","degree":1},{"id":"17e7301c-5343-4d6c-8589-b82c332d8332","label":"Code for Science & Society","type":"Project","description":"#Supporting open source in the  public interest \n##About Code for Science & Society\n\n ###We are a 501c3 supporting open source projects and open collaboration in public interest technology.   We support the Dat project and have many other decentralized tech projects and people in our community.\nCode for Science & Society\u200b is a 501(c)(3) that supports open source projects in the public interest. We work across domains, drawing our diverse community from research, science, the arts, civic tech, academia, the decentralized web and new media. We work to connect communities across these domains and identify barriers to open source project success that impact everyone.\n\nOpen source software is already a critical component of many public interest technologies. However, running a sustainable open source project is about more than just code. Projects need unique support as they grow. Early stage projects need to develop governance structures, create strategic plans, and manage finances. Mid-stage and established projects need support to diversify revenue, explore business models, and manage growing communities. Today, open source projects rely on informal networks. Advances in one domain may take years to catch on in another. And too often projects do not meet their potential due to common pitfalls (examples: leadership burnout, community management issues, governance structures that can not accommodate growth). There is a clear need for services and supportive community spaces to set\u2026","areas_of_work":["CivicTech","Collaboration","Distribution","Governance"],"common_name":"CSS, CS&S","tag_line":"Supporting open source in the  public interest ","url":"codeforscience.org","github_profile":"https://github.com/codeforscience","github_repo":"https://github.com/codeforscience","maturity":"general public","topology":"null","encryption":"no","stack":["human interface","social"],"project_type":"Community Engagement|Other","license":"Other OSI-approved license","regional":["NewZealand","UnitedStates","UnitedKingdom","Germany"],"twitter":"@codeforsociety","image":"https://avatars2.githubusercontent.com/u/15989992?s=400&u=db90ef33fdde03ca2e732688a92a1f9c29cb173f&v=4","closeness":"0.014814814814814814","betweenness":"0","degree":1},{"id":"1975d442-126a-4aad-a60f-861adaf35581","label":"Open Technology Fund","type":"Project","description":"#\n##About Open Technology Fund\n\n ###We are a funder\nPeople affected by censorship","areas_of_work":["Browsing","CivicTech","Cryptography","Distribution","Mesh networks","Messaging","Operating systems","Protocol","Self-hosting"],"common_name":"OTF","url":"htts://www.opentech.fund","github_profile":"danblah","github_repo":"opentechfund","organisation":"Radio Free Asia","maturity":"general public","topology":"centralized","encryption":"select one","project_type":"Other","twitter":"opentechfund","image":"https://pbs.twimg.com/profile_images/494994303966408707/mW9afpy__400x400.png","closeness":"0.005555555555555556","betweenness":"0","degree":1},{"id":"4d3086e8-da85-47f6-b0d7-e24d2e87e3df","label":"TiddlyWiki","type":"Project","description":"#a non-linear personal web notebook\n##About TiddlyWiki\n\n ###Have you ever had the feeling that your head is not quite big enough to hold everything you need to remember?  Welcome to TiddlyWiki, a unique non-linear notebook for capturing, organising and sharing complex information. TiddlyWiki is a customisable, extensible, self-contained wiki that runs anywhere -- the browser, under Node.js, Amazon Lambda.\nTiddlyWiki ships as a self-contained way to take notes, but really it's about enabling people to build custom web applications without needing conventional web development skills.\n\nTiddlyWiki is interesting in the context of decentralised architectures because of its self contained nature, without any dependencies. Ten years ago Zooko was experimenting with it for the Least Authority Filing System project, and now TiddlyWiki is being explored on Beaker Browser by a new generation of hackers.\n\n---\nTiddlyWiki is an open-source single page application wiki in the form of a single HTML file that includes CSS, JavaScript, and the content. It is designed to be easy to customize and re-shape depending on application. It facilitates re-use of content by dividing it into small pieces called Tiddlers.\n\nTiddlyWiki introduces the division of content into its \"smallest, semantically meaningful, components\", referred to as tiddlers. Each tiddler is stored inside an HTML division that contains the source text and meta data in wiki markup for the easy re-use of content for different narrati\u2026","areas_of_work":["Collaboration","Distribution","Productivity","Publishing","Self-hosting"],"common_name":"TiddlyWiki","tag_line":"a non-linear personal web notebook","url":"https://tiddlywiki.com/","github_profile":"@Jermolene","github_repo":"https://github.com/Jermolene/TiddlyWiki5","maturity":"general public","topology":"null","encryption":"no","stack":["human interface","social"],"project_type":"Software","license":"Modified BSD","twitter":"@TiddlyWiki","image":"https://pbs.twimg.com/profile_images/889410719925587968/mtnBneRE_400x400.jpg","closeness":"0.014814814814814814","betweenness":"0","degree":1},{"id":"2c5e6666-88da-4129-948b-dcfbe7f3e674","label":"DatCast Podcast","type":"Project","description":"#\n##About DatCast Podcast\n\n ###Podcast about the Dat Project community\nWe interview interesting people who are helping build the Dat community and ecosystem.","areas_of_work":["Collaboration","Cryptography","Database","Distribution","Protocol","Publishing","Self-hosting","Storage"],"common_name":"DatCast","url":"https://dat-cast.hashbase.io/","maturity":"first release","topology":"centralized","encryption":"no","stack":["social"],"project_type":"Community Engagement","twitter":"dat_cast","image":"https://dat-cast.hashbase.io/img/DCUP0.jpg","closeness":"0.014814814814814817","betweenness":"0","relies_on":["The Dat Project"],"degree":1},{"id":"c12f0b25-641b-4d22-9c2e-b56908d96c15","label":"RChain Cooperative","type":"Project","description":"#Reimagining the World, Many Blocks at a Time\n##About RChain Cooperative\n\n ###RChain is a cooperative building a blockchain platform and tools to enable social coordination in robust, secure, and scalable ways.\nRChain is a complete blockchain platform for distributed applications. Intelligent, concurrent execution throughout the network unlocks blockchain's potential for transactions of every type and scale. Designed for maximum efficiency at minimal computational and environmental cost, RChain provides the foundation and utility for global coordination. \nToday's blockchains have fallen short. Current systems are constrained by the single chain problem. Sequential computing inevitably limits scalability and speed, while increases transaction costs. Massive energy and computational requirements have left the promise of decentralized mass adoption unrealized.\nInnovations in consensus and concurrent processing increase transaction velocity, security, scalability, and sustainability. Unlike other chains, RChain's concurrent computing capabilities exist natively in the architecture.","areas_of_work":["Hardware","Distributed Ledgers","CivicTech","Collaboration","Cryptography","Currency","Database","Distribution","Governance","Identity","IoT","Mesh networks","Messaging","Productivity","Protocol","Smart Contracts"],"common_name":"RChain","tag_line":"Reimagining the World, Many Blocks at a Time","url":"https://www.rchain.coop/","github_profile":"RChain","github_repo":"https://github.com/rchain","maturity":"alpha","topology":"decentralized","encryption":"yes","stack":["social","semantic","networking","consensus"],"project_type":"Open Data","regional":["UnitedStates","Germany","China","Singapore","Nigeria","Greece","Netherlands"],"twitter":"@rchain_coop","image":"https://avatars1.githubusercontent.com/u/20671765?s=200&v=4","closeness":"0","betweenness":"0","degree":0},{"id":"23130ce2-f42d-43f3-adba-c33f8c775b80","label":"The hi:project","type":"Project","tags":["accessibility","inclusion","self-sovereignty"],"description":"#empowering you, empowering us all, with a more human web\n##About The hi:project\n\n ###The way a machine or service helps you accomplish tasks with or through it, that\u2019s the user interface. The way your software helps you accomplish tasks with other software, that\u2019s the human interface.\n[The hi:project](https://hi-project.org/) is a nonprofit, free, open-source engineering program formed to create a more human-centric web, open and accessible to all. Endorsed by the [Web Science Trust](http://www.webscience.org/), we\u2019re currently building a community of interested parties, preparing to develop a technical proof of concept.\n\nThe project helps: \n* secure a citizen-centric Internet (redecentralizing)\n* solve personal data & privacy\n* transform accessibility & digital inclusion.","areas_of_work":["CivicTech","Collaboration","Distribution","Identity"],"tag_line":"empowering you, empowering us all, with a more human web","url":"https://hi-project.org/","github_profile":"https://github.com/sheldrake","github_repo":"https://github.com/hi-project","maturity":"concept","topology":"distributed","encryption":"yes","stack":["human interface"],"project_type":"Community Engagement|Software","license":"CC0|GNU GPL v3","twitter":"hi-proj","image":"https://pbs.twimg.com/profile_images/507215799619043328/5hcHIU_q_400x400.png","closeness":"0","betweenness":"0","degree":0},{"id":"aacb52cd-b24f-402f-8f14-8d32839d238b","label":"Consensus Clubs","type":"Project","description":"#Massively Multiplayer Online Knowledge Curation\n##About Consensus Clubs\n\n ###Knowledge markets combine blockchains, tokens and gamified market mechanisms to incentivise the crowd to build social consensus, scaling coordinated decision-making to very large groups of users.  Knowledge markets are carefully designed to be resistant to trolls, spammers, bots and bribing attacks.\nThe online social world is broken. People are not communicating because there is no way to determine if there is social consensus. We build tools to help communities measure the opinions of their members. We don't believe voting works, so we use market mechanisms to incentivise the crowd to think about their opinions before they share them. We are not promising world peace here - but we do think we can meaningfully improve things and change what it means to take part in an online community.","common_name":"Consensus Clubs","tag_line":"Massively Multiplayer Online Knowledge Curation","url":"https://consensusclubs.network","github_profile":"bdflex","github_repo":"https://github.com/rflxvty","maturity":"null","topology":"null","encryption":"select one","stack":["human interface","social"],"project_type":"Software","twitter":"@consensusclubs","image":"https://s3-eu-west-1.amazonaws.com/consensusclubs.network/images/cc+small.png","closeness":"0","betweenness":"0","degree":0},{"id":"1b4abb5f-ba52-40ae-b814-33e0702029e8","label":"The Long Now Foundation","type":"Project","tags":["foresight","nonprofit","futurism","longterm","future"],"description":"#Fostering long-term thinking and responsibility\n##About The Long Now Foundation\n\n ###Creating opportunities for dialogue and information sharing about long-term\nThe Long Now Foundation fosters long-term thinking and responsibility through a variety of projects including building a 10,000 Year Clock; working  to preserve endangered human languages; presenting 30+ lectures each year in San Francisco (and shared everywhere via video and podcast) promoting long-term perspectives on technology, art, science, society, and more; providing a platform (LongBets.org) for accountable predictions  about society; and others.  Our San Francisco headquarters is also a bar/cafe that is open to the public 7-days a week: TheInterval.org. \nOur foundation has always been inextricably involved with technology as characterized by our Board which includes supercomputer pioneer Danny Hillis; Stewart Brand (the Whole Earth Catalog) & Kevin Kelly (Wired magazine) who together organized the first Hackers conference; entrepreneurs Kim Polese and Ping Fu; among others. We don't advocate for individuals technologies. But we believe that all endeavors benefit from considering the future as a stakeholder. And many decentralized technologies seem to better meet one of our key goals than their centralized alternatives: they offer more options to people in the future rather than less.","areas_of_work":["CivicTech","Governance","Law","Manufacturing","Policy"],"common_name":"Long Now","tag_line":"Fostering long-term thinking and responsibility","url":"longnow.org","maturity":"general public","topology":"null","encryption":"no","project_type":"Community Engagement","regional":["We have members around the world."],"twitter":"longnow","image":"https://pbs.twimg.com/profile_images/451544280419422208/GlXsS-N9_400x400.png","closeness":"0","betweenness":"0","degree":0},{"id":"ed5d274e-342f-405e-bbd9-11089cc181bb","label":"Databox Project","type":"Project","description":"#Privacy-Aware Personal Data Platform\n##About Databox Project\n\n ###Databox project is a \u00a31.5M EPSRC project to explore the development of the Databox as a means of enhancing accountability and giving individuals control over the use of their personal data.\nThe Databox envisions an open-source personal networked device, augmented by cloud-hosted services, that collates, curates, and mediates access to an individual\u2019s personal data by verified and audited third party applications and services. The Databox will form the heart of an individual\u2019s personal data processing ecosystem, providing a platform for managing secure access to data and enabling authorised third parties to provide the owner with authenticated services, including services that may be accessed while roaming outside the home environment.","areas_of_work":["Distribution","Identity","Storage"],"tag_line":"Privacy-Aware Personal Data Platform","url":"https://www.databoxproject.uk","github_profile":"https://github.com/haddadi","github_repo":"https://github.com/me-box/","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["social","semantic"],"project_type":"Software","license":"MIT License","twitter":"@databoxproject","image":"https://pbs.twimg.com/profile_images/839414566668943360/aGK3fhnV_400x400.jpg","closeness":"0","betweenness":"0","degree":0},{"id":"d013116e-ec79-46b1-bb0d-e6532211be4d","label":"International Center for Information Ethics","type":"Project","tags":["Publications","Research","Philosophy","Information"],"description":"#Leading the field since 1999\n##About International Center for Information Ethics\n\n ###The International Center for Information Ethics (ICIE) is an academic community dedicated to the advancement of the field of Information Ethics. The ICIE community offers a platform for an intercultural exchange of ideas and information regarding worldwide teaching and research in the field. Along with its official journal, the International Review of Information Ethics (IRIE), the Center has pioneered worldwide research in the ethics of information, digital, and communication technologies for nearly two decades. \nThe International Center for Information Ethics (ICIE) is an academic community dedicated to the advancement of the field of information ethics. It offers a platform for an intercultural exchange of ideas and information regarding worldwide teaching and research in the field. ICIE provides an opportunity for community and for collaboration between colleagues practicing and teaching in the field. It provides news regarding ongoing activities by various organizations involved in the shared goals of information ethics. ICIE has organized and co-organised symposia since 2001 and publishes a book series in cooperation with W. Fink Verlag, Munich-Paderborn (Germany). ICIE has published the International Review of Information Ethics (IRIE) quarterly since 2004. Participation and membership in the community is free of charge. The success of the ICIE community is dependent on the efforts a\u2026","areas_of_work":["AI","Collaboration","Governance","Identity","IoT","Law","Policy","Publishing"],"common_name":"ICIE","tag_line":"Leading the field since 1999","url":"https://www.i-c-i-e.org","maturity":"null","topology":"null","encryption":"no","stack":["human interface","social"],"project_type":"Community Engagement","regional":["UnitedStates","SouthAfrica","Kenya","Egypt","Canada","Germany","NewZealand","Brazil","Uruguay","UnitedKingdom","Japan"],"twitter":"@ICIEInfoEthics","image":"https://goo.gl/images/2m7Lr2","closeness":"0","betweenness":"0","degree":0},{"id":"2129c411-4df3-4ee1-893d-43fe1a2e374d","label":"Secure Scuttlebutt","type":"Project","description":"#a decent(ralised) secure gossip platform \n##About Secure Scuttlebutt\n\n ###Scuttlebutt is an off-grid social network based on secure messaging, local gossip, and subjectivity.\n\nScuttlebutt aims to *harmonize* four perspectives of life: **Environment** reflecting **Technology** reflecting **Community** reflecting **Society**.\n\nWe acknowledge the natural, the virtual, and the social environments. Our responsibility is to recognize which resources are **abundant**, which are **sufficient**, and adapt accordingly through **efficiency**.\n\nTechnology is simply the means by which we communicate. We use **local-first** publishing so that each person owns their words and actions. Our solutions are piecemeal **upgradeable**, replaceable and incrementally improvable. Tending and pruning are not a stranger's duty, it is through **near moderation** and *free listening* that we improve our surroundings. Infrastructure is a voluntary act, **multimodal welcoming** is how we on-board people via diverse connectivity modes (technological acts of inclusion) as well as with greetings (words of inclusion). No one \"signs up\" but everyone is invited.\n\nOur community is a web of friendships: relationships defined not by a follow button, but by the flexibility of **subjectivity**. We cherish the freedom to be **independent**, but it is this same freedom which encourages \u2013 not coerces \u2013 us to be **interdependent**. We know we can at any time *fork*, but when individually recognizing the whole being grea\u2026","areas_of_work":["Browsing","CivicTech","Collaboration","Cryptography","Database","Distributed Ledgers","Distribution","Governance","Identity","Law","Mesh networks","Messaging","Operating systems","Policy","Productivity","Protocol","Publishing","Self-hosting","Smart Contracts","Storage"],"common_name":"Scuttlebutt","tag_line":"a decent(ralised) secure gossip platform ","url":"https://www.scuttlebutt.nz","github_profile":"http://github.com/ssbc/","maturity":"general public","topology":"distributed","encryption":"yes","stack":["human interface","social","legal","semantic","networking"],"project_type":"Community Engagement|Software","license":"GNU GPL v3|ISC license|MIT License|Other OSI-approved license","image":"https://www.scuttlebutt.nz/assets/hermies.png","closeness":"0","betweenness":"0","degree":0},{"id":"3e5684e6-7a82-4f95-8e8d-cad8ca48758e","label":"Noms","type":"Project","description":"#The versioned, forkable, syncable database\n##About Noms\n\n ###Noms is a database for use in decentralized and distributed applications\nNoms is a database designed for use in decentralized and distributed applications.\n\nNoms models data directly as a content-addressed directed acyclic graph -- the same basic data structure that blockchains, git, and other decentralized applications use. This makes it fit into decentralized applications especially well. For example, a Noms database can be used as the ledger component of a blockchain, or it can store the state of a rich peer-to-peer application.","areas_of_work":["Cryptography","Database","Distributed Ledgers","Storage"],"tag_line":"The versioned, forkable, syncable database","github_profile":"https://github.com/aboodman","github_repo":"https://github.com/attic-labs/noms","maturity":"beta","topology":"distributed","encryption":"no","stack":["networking"],"project_type":"Software","license":"Apache License v2","image":"https://github.com/attic-labs/noms/blob/master/doc/nommy_cropped_smaller.png?raw=true","closeness":"0","betweenness":"0","degree":0},{"id":"460edd8a-fdc2-4b09-932d-6b1c059d6894","label":"Maidsafe","type":"Project","description":"#The World's First Autonomous Data Network\n##About Maidsafe\n\n ###Our mission is to provide security and privacy for everyone by building a better  internet platform. This new platform, the SAFE Network, is the  world\u2019s first autonomous and decentralised data network. It's made up of the unused hard drive space, processing power and bandwidth  of its users. \nThe SAFE (Secure Access For Everyone) Network creates a secure, autonomous, data-centric, peer-to-peer network as an alternative to the current server-centric model. Rather than residing on a central server or data centre, individual files are split up into pieces, encrypted and spread out over the network. Individuals retain full control of the files they create. It is resistant to DDoS, malware and hacking and it cannot be centrally co-opted and controlled by monopolistic corporate and government interests. As a platform, such a network could usher in whole new business models, just as the original Internet did at the turn of the century. See [A SAFE Network Primer](https://maidsafe.net/docs/Safe%20Network%20Primer.pdf) (PDF) for more information.","areas_of_work":["Browsing","Distributed Ledgers","Distribution","Protocol","Storage"],"tag_line":"The World's First Autonomous Data Network","url":"https://maidsafe.net/","github_profile":"https://github.com/dirvine","github_repo":"https://github.com/maidsafe","maturity":"alpha","topology":"distributed","encryption":"yes","stack":["networking","consensus"],"project_type":"Software","license":"GNU GPL v3|Modified BSD|Other","twitter":"@maidsafe","image":"https://pbs.twimg.com/profile_images/925701307561840641/8LzIcBXt_400x400.jpg","closeness":"0","betweenness":"0","degree":0},{"id":"c62cbd04-f6d8-4ac8-a517-d1f4d5389cf3","label":"Mushroom Observer","type":"Project","description":"#\n##About Mushroom Observer\n\n ###The purpose of this site is to record observations about mushrooms, help people identify mushrooms they aren\u2019t familiar with, and expand the community around the scientific exploration of mushrooms (mycology).\nAnyone curious about mushrooms and fungi.","url":"https://mushroomobserver.org","github_profile":"mo-nathan","github_repo":"https://github.com/MushroomObserver","maturity":"general public","topology":"decentralized","encryption":"no","stack":["human interface","social"],"project_type":"Open Data","closeness":"0","betweenness":"0","degree":0},{"id":"6fe6bf88-eb40-4ea0-a6e8-9f5e93885913","label":"openmoney development","type":"Project","description":"#free money\n##About openmoney development\n\n ###mutual credit networks in the commons accessible as a basic human interface","areas_of_work":["Collaboration","Currency","Distributed Ledgers"],"common_name":"omdev","tag_line":"free money","maturity":"alpha","topology":"distributed","encryption":"no","stack":["human interface","social","legal","semantic","networking","consensus"],"project_type":"Community Engagement|Software|Other","license":"Apache License v2","closeness":"0","betweenness":"0","degree":0},{"id":"608ded1a-50a5-43eb-98b0-7d46266e5837","label":"Konjure","type":"Project","description":"#The Website Builder of the Blockchain\n##About Konjure\n\n ###Konjure is a website builder for the  Decentralized Web.\nWe're forging a new type of website builder that streamlines the process from site creation to hosting on a peer-to-peer network. In just a few clicks, users can have their very own blog, shop, or personal website on the Decentralized Web, and take advantage of our KONJ utility token throughout our ecosystem. This offers a faster, more secure environment where users have full ownership over their data.","areas_of_work":["AI","Currency","Database","Distributed Ledgers","Identity","Self-hosting","Smart Contracts","Storage"],"tag_line":"The Website Builder of the Blockchain","url":"https://konjure.org","github_profile":"https://github.com/KaiMicahMills","github_repo":"https://github.com/Konjure/konjure-org","maturity":"concept","topology":"decentralized","encryption":"select one","stack":["social","semantic","consensus"],"project_type":"Community Engagement|Software","license":"MIT License","twitter":"KonjureOrg","image":"https://konjure.org/assets/media/images/coin.png","closeness":"0","betweenness":"0","degree":0},{"id":"gen-json-ld","label":"JSON-LD","type":"Relies On","betweenness":"0.009821022139457894","degree":6},{"id":"gen-ethereum","label":"Ethereum","type":"Relies On","closeness":"0.1513888888888889","degree":5},{"id":"gen-python","label":"python","type":"Relies On","betweenness":"0.015721040189125294","degree":4},{"id":"gen-w3c","label":"W3C","type":"Organisation","closeness":"0.05435185185185186","degree":3},{"id":"gen-javascript","label":"javascript","type":"Relies On","betweenness":"0.011876681150424161","degree":3},{"id":"gen-react","label":"React","type":"Relies On","betweenness":"0","degree":3},{"id":"gen-verifiablecredentials","label":"VerifiableCredentials","type":"Relies On","closeness":"0.06342592592592593","degree":3},{"id":"gen-optdyn-inc","label":"OptDyn, Inc.","type":"Organisation","closeness":"0.016666666666666666","degree":2},{"id":"gen-holo-host","label":"Holo.Host","type":"Organisation","betweenness":"0","degree":2},{"id":"gen-decentralized-identity-foundatio","label":"Decentralized Identity Foundation","type":"Organisation","closeness":"0.05416666666666667","degree":2},{"id":"gen-node-js","label":"node.js","type":"Relies On","betweenness":"0.009807572936064556","degree":2},{"id":"gen-ipld","label":"IPLD","type":"Relies On","betweenness":"0.009807572936064556","degree":2},{"id":"gen-bitcoin","label":"Bitcoin","type":"Relies On","closeness":"0.11607142857142855","degree":2},{"id":"gen-php","label":"PHP","type":"Relies On","betweenness":"0.0004965859714463067","degree":2},{"id":"gen-decentralizedidentifierdid","label":"DecentralizedIdentifierDID","type":"Relies On","closeness":"0.04527777777777779","degree":2},{"id":"gen-yjs","label":"Yjs","type":"Relies On","betweenness":"0","degree":2},{"id":"gen-bigchaindb-2","label":"bigchaindb","type":"Relies On","betweenness":"0","degree":2},{"id":"gen-the-linux-foundation","label":"The Linux Foundation","type":"Organisation","closeness":"0.005555555555555556","degree":1},{"id":"gen-webtorrent-llc","label":"WebTorrent, LLC","type":"Organisation","closeness":"0.11021164021164014","degree":1},{"id":"gen-indie-computing-corp","label":"Indie Computing Corp.","type":"Organisation","closeness":"0.008333333333333333","degree":1},{"id":"gen-netfreedom-pioneers","label":"NetFreedom Pioneers","type":"Organisation","closeness":"0.005555555555555556","degree":1},{"id":"gen-indieweb","label":"IndieWeb","type":"Organisation","betweenness":"0","degree":1},{"id":"gen-textile","label":"Textile","type":"Organisation","closeness":"0.12051587301587298","degree":1},{"id":"gen-foocorp","label":"FooCorp","type":"Organisation","closeness":"0.005555555555555556","degree":1},{"id":"gen-old-dominion-university","label":"Old Dominion University","type":"Organisation","betweenness":"0","degree":1},{"id":"gen-gnu","label":"GNU","type":"Organisation","closeness":"0.017129629629629627","degree":1},{"id":"gen-internet-archive","label":"Internet Archive","type":"Organisation","betweenness":"0","degree":1},{"id":"gen-coala","label":"COALA","type":"Organisation","betweenness":"0","degree":1},{"id":"gen-kantara","label":"Kantara","type":"Organisation","closeness":"0.005555555555555556","degree":1},{"id":"gen-jlinc-labs","label":"JLINC Labs","type":"Organisation","betweenness":"0","degree":1},{"id":"gen-tlon","label":"Tlon","type":"Organisation","closeness":"0.09145502645502637","degree":1},{"id":"gen-verifiable-crednetials","label":"Verifiable Crednetials?","type":"Organisation","closeness":"0.008333333333333333","degree":1},{"id":"gen-enactivist","label":"Enactivist","type":"Organisation","closeness":"0.005555555555555556","degree":1},{"id":"gen-aletheia-foundation","label":"Aletheia Foundation","type":"Organisation","betweenness":"0","degree":1},{"id":"gen-clostra","label":"Clostra","type":"Organisation","betweenness":"0","degree":1},{"id":"gen-bridgit-s-p-c","label":"Bridgit, S.P.C.","type":"Organisation","betweenness":"0","degree":1},{"id":"gen-kiva-microfunds","label":"Kiva Microfunds","type":"Organisation","betweenness":"0","degree":1},{"id":"gen-radio-free-asia","label":"Radio Free Asia","type":"Organisation","betweenness":"0","degree":1},{"id":"gen-webrtc","label":"WebRTC","type":"Relies On","closeness":"0.11021164021164014","degree":1},{"id":"gen-oauth-2-0","label":"OAuth 2.0","type":"Relies On","closeness":"0.005555555555555556","degree":1},{"id":"gen-rust","label":"Rust","type":"Relies On","closeness":"0.09922619047619033","degree":1},{"id":"gen-webassembly","label":"WebAssembly","type":"Relies On","closeness":"0.09922619047619033","degree":1},{"id":"gen-multiformats","label":"Multiformats","type":"Relies On","closeness":"0.09922619047619033","degree":1},{"id":"gen-arch-linux","label":"Arch Linux","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-webmention","label":"Webmention","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-microformats","label":"Microformats","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-googleappengine","label":"GoogleAppEngine","type":"Relies On","closeness":"0.0981216931216931","degree":1},{"id":"gen-oauth","label":"OAuth","type":"Relies On","closeness":"0.0981216931216931","degree":1},{"id":"gen-go","label":"go","type":"Relies On","closeness":"0.09256613756613752","degree":1},{"id":"gen-gx","label":"GX","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-reactnative","label":"ReactNative","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-golang","label":"GoLang","type":"Relies On","closeness":"0.12051587301587298","degree":1},{"id":"gen-pywb","label":"PyWB","type":"Relies On","closeness":"0.12583333333333335","degree":1},{"id":"gen-cdxj","label":"CDXJ","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-docker","label":"Docker","type":"Relies On","closeness":"0.12583333333333335","degree":1},{"id":"gen-html","label":"HTML","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-css","label":"CSS","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-webbrowser","label":"webbrowser","type":"Relies On","closeness":"0.07776014109347434","degree":1},{"id":"gen-mysql","label":"mysql","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-apache","label":"apache","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-dat","label":"dat","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-hyperdb","label":"hyperdb","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-kappa-core","label":"kappa-core","type":"Relies On","closeness":"0.011111111111111112","degree":1},{"id":"gen-semantic-web","label":"Semantic Web","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-severalapacheprojects-apachekara","label":"SeveralApacheprojects:ApacheKaraf","type":"Relies On","closeness":"0.013888888888888888","degree":1},{"id":"gen-apachespark","label":"ApacheSpark","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-js","label":"JS","type":"Relies On","closeness":"0.01435185185185185","degree":1},{"id":"gen-verifiableclaims","label":"VerifiableClaims","type":"Relies On","closeness":"0.0401851851851852","degree":1},{"id":"gen-gun","label":"GUN","type":"Relies On","closeness":"0.12277777777777776","degree":1},{"id":"gen-dweb-transports","label":"dweb-transports","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-dweb-objects","label":"dweb-objects","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-decentralizedidentifier","label":"DecentralizedIdentifier","type":"Relies On","closeness":"0.0462962962962963","degree":1},{"id":"gen-automerge","label":"Automerge","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-floblockchain","label":"FLOblockchain","type":"Relies On","closeness":"0.11236772486772485","degree":1},{"id":"gen-dids-optional","label":"DIDs(optional)","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-etheruem","label":"Etheruem","type":"Relies On","closeness":"0.005555555555555556","degree":1},{"id":"gen-datproject","label":"DatProject","type":"Relies On","closeness":"0.008333333333333333","degree":1},{"id":"gen-cordova","label":"Cordova","type":"Relies On","closeness":"0.008333333333333333","degree":1},{"id":"gen-quill","label":"Quill","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-handsontable","label":"Handsontable","type":"Relies On","closeness":"0.09526455026455022","degree":1},{"id":"gen-bingchaindb","label":"BingchainDB","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-ocean-protocol","label":"Ocean-Protocol","type":"Relies On","closeness":"0.11542328042328041","degree":1},{"id":"gen-jsonld-java","label":"jsonld-java","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-txref-conversion-java","label":"txref-conversion-java","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-indy","label":"indy","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-filesystem","label":"filesystem","type":"Relies On","closeness":"0.008333333333333333","degree":1},{"id":"gen-rsync","label":"rsync","type":"Relies On","closeness":"0.008333333333333333","degree":1},{"id":"gen-linux","label":"Linux","type":"Relies On","closeness":"0.09145502645502637","degree":1},{"id":"gen-did","label":"DID","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-didauth","label":"DIDAuth","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-polkadot","label":"polkadot","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-ewasm","label":"ewasm","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-interledger","label":"interledger","type":"Relies On","closeness":"0.12962962962962962","degree":1},{"id":"gen-solidity","label":"solidity","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-odoo","label":"Odoo","type":"Relies On","closeness":"0.011111111111111112","degree":1},{"id":"gen-wso2","label":"WSO2","type":"Relies On","closeness":"0.011111111111111112","degree":1},{"id":"gen-stellar","label":"Stellar","type":"Relies On","closeness":"0.011111111111111112","degree":1},{"id":"gen-verifiable-credentials","label":"Verifiable Credentials","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-debian","label":"Debian","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-cjdns","label":"cjdns","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-yggdrasil","label":"yggdrasil","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-ssb","label":"SSB","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-larval","label":"larval","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-postgresql","label":"Postgresql","type":"Relies On","closeness":"0.09066358024691351","degree":1},{"id":"gen-dlt","label":"DLT","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-hyperledger","label":"Hyperledger","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-usermanagedaccess-uma","label":"UserManagedAccess(UMA)","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-decentralizedidentifiers","label":"DecentralizedIdentifiers","type":"Relies On","closeness":"0.040740740740740744","degree":1},{"id":"gen-uport","label":"uPort","type":"Relies On","betweenness":"0","degree":1},{"id":"gen-fhir","label":"FHIR","type":"Relies On","closeness":"0.040740740740740744","degree":1},{"id":"gen-bigchaindb","label":"BigchainDB","type":"Organisation","closeness":"0.12962962962962965","degree":0}],"edges":[{"source":"b56b04d0-e9f5-4baf-a38d-dfcbd7da18bd","target":"gen-the-linux-foundation","type":"Organisation"},{"source":"5e4a0e63-1ef8-4b36-ad99-4c92222d89cd","target":"gen-optdyn-inc","type":"Organisation"},{"source":"3e00b729-5df3-42f1-b41f-cbaca761ea0f","target":"gen-webtorrent-llc","type":"Organisation"},{"source":"b217de54-e877-4a4b-9d6e-d56f29c0f7d6","target":"gen-holo-host","type":"Organisation"},{"source":"6b9f2033-c33d-43b8-848e-5b2c2551b397","target":"gen-indie-computing-corp","type":"Organisation"},{"source":"aaa9df15-3939-4713-86cb-35548cf34a0b","target":"gen-netfreedom-pioneers","type":"Organisation"},{"source":"56ac0234-4911-478c-80ac-737d24d3dd5f","target":"gen-indieweb","type":"Organisation"},{"source":"ac7f5b56-e5f7-47d4-8b7a-3adb24001d4e","target":"gen-textile","type":"Organisation"},{"source":"0a047aaa-3748-4cf5-af44-eff917a4c3c5","target":"gen-foocorp","type":"Organisation"},{"source":"7c688c6e-548c-4afc-90a9-abb3be0be74d","target":"gen-old-dominion-university","type":"Organisation"},{"source":"db810fd1-0a53-4d1c-91a8-fa791b35d594","target":"1ab2ae22-66f4-489a-833e-84041d9f7601","type":"Organisation"},{"source":"7fab3f46-3fac-486d-8b53-94f050c715b8","target":"gen-gnu","type":"Organisation"},{"source":"49c6d755-b841-4729-b687-96de13b32a74","target":"gen-holo-host","type":"Organisation"},{"source":"ba6ee68d-1279-4bbf-98e7-3f397a344acb","target":"17e7301c-5343-4d6c-8589-b82c332d8332","type":"Organisation"},{"source":"71c05d3f-73c8-4b48-be28-f0c8808e3ca1","target":"gen-optdyn-inc","type":"Organisation"},{"source":"8e578689-e2ae-4bb2-ba8e-fa2fd0f1e83c","target":"8e578689-e2ae-4bb2-ba8e-fa2fd0f1e83c","type":"Organisation"},{"source":"8f306512-2bc3-4753-ada0-f2eb2339f8f2","target":"gen-internet-archive","type":"Organisation"},{"source":"3d9a4f8c-45ca-4f68-8662-6f240c1e3db3","target":"gen-coala","type":"Organisation"},{"source":"12e21bc2-caa0-4a9b-bc69-8a11e7987975","target":"gen-decentralized-identity-foundatio","type":"Organisation"},{"source":"c3ad2ab9-c5cc-4027-96b1-b211137a33e1","target":"gen-w3c","type":"Organisation"},{"source":"8fcf3026-9c73-48bf-973c-79b48e6f515b","target":"gen-kantara","type":"Organisation"},{"source":"038172fb-bad3-4dde-a280-19d77d6d435a","target":"gen-jlinc-labs","type":"Organisation"},{"source":"050f021f-6ea1-4334-ad3b-b6d9c0639faf","target":"gen-w3c","type":"Organisation"},{"source":"dbc019e7-9287-46fe-80a6-01a8227f54fe","target":"gen-decentralized-identity-foundatio","type":"Organisation"},{"source":"8a625375-0899-481a-a03d-f4390fbba35f","target":"gen-tlon","type":"Organisation"},{"source":"3ca15d3b-a0cc-4dda-b3d2-011094631d09","target":"gen-w3c","type":"Organisation"},{"source":"24fe90e2-326b-435e-bd1c-c4da3174b869","target":"gen-bigchaindb-2","type":"Organisation"},{"source":"bf00bfa4-c028-4c4f-ab34-0c3f5d234fb6","target":"gen-verifiable-crednetials","type":"Organisation"},{"source":"0f123203-306d-42a6-af1e-38a389c80e0c","target":"1ab2ae22-66f4-489a-833e-84041d9f7601","type":"Organisation"},{"source":"2034b919-0958-4332-baf1-71db158bb264","target":"gen-enactivist","type":"Organisation"},{"source":"7214a976-4d59-4a6f-884c-54e46507cec5","target":"gen-aletheia-foundation","type":"Organisation"},{"source":"45025d5f-4971-4d0a-8edf-37b82606b757","target":"gen-clostra","type":"Organisation"},{"source":"204f46be-056e-4336-8d68-c4d726fd2f14","target":"gen-bridgit-s-p-c","type":"Organisation"},{"source":"7afad370-fe8b-4a81-9562-8fac46b1ea54","target":"gen-kiva-microfunds","type":"Organisation"},{"source":"1975d442-126a-4aad-a60f-861adaf35581","target":"gen-radio-free-asia","type":"Organisation"},{"source":"5e4a0e63-1ef8-4b36-ad99-4c92222d89cd","target":"71c05d3f-73c8-4b48-be28-f0c8808e3ca1","type":"Relies On"},{"source":"3e00b729-5df3-42f1-b41f-cbaca761ea0f","target":"gen-javascript","type":"Relies On"},{"source":"3e00b729-5df3-42f1-b41f-cbaca761ea0f","target":"gen-node-js","type":"Relies On"},{"source":"3e00b729-5df3-42f1-b41f-cbaca761ea0f","target":"gen-webrtc","type":"Relies On"},{"source":"e9134701-2a5c-4577-b557-186037a62bbe","target":"gen-oauth-2-0","type":"Relies On"},{"source":"b217de54-e877-4a4b-9d6e-d56f29c0f7d6","target":"0f123203-306d-42a6-af1e-38a389c80e0c","type":"Relies On"},{"source":"b217de54-e877-4a4b-9d6e-d56f29c0f7d6","target":"gen-rust","type":"Relies On"},{"source":"b217de54-e877-4a4b-9d6e-d56f29c0f7d6","target":"gen-webassembly","type":"Relies On"},{"source":"b217de54-e877-4a4b-9d6e-d56f29c0f7d6","target":"gen-multiformats","type":"Relies On"},{"source":"6b9f2033-c33d-43b8-848e-5b2c2551b397","target":"gen-arch-linux","type":"Relies On"},{"source":"56ac0234-4911-478c-80ac-737d24d3dd5f","target":"gen-webmention","type":"Relies On"},{"source":"56ac0234-4911-478c-80ac-737d24d3dd5f","target":"gen-microformats","type":"Relies On"},{"source":"56ac0234-4911-478c-80ac-737d24d3dd5f","target":"gen-python","type":"Relies On"},{"source":"56ac0234-4911-478c-80ac-737d24d3dd5f","target":"gen-googleappengine","type":"Relies On"},{"source":"56ac0234-4911-478c-80ac-737d24d3dd5f","target":"gen-oauth","type":"Relies On"},{"source":"b129ac6c-0274-41e0-8a99-d2c137d560d9","target":"gen-python","type":"Relies On"},{"source":"b129ac6c-0274-41e0-8a99-d2c137d560d9","target":"gen-go","type":"Relies On"},{"source":"ac7f5b56-e5f7-47d4-8b7a-3adb24001d4e","target":"db810fd1-0a53-4d1c-91a8-fa791b35d594","type":"Relies On"},{"source":"ac7f5b56-e5f7-47d4-8b7a-3adb24001d4e","target":"gen-gx","type":"Relies On"},{"source":"ac7f5b56-e5f7-47d4-8b7a-3adb24001d4e","target":"gen-react","type":"Relies On"},{"source":"ac7f5b56-e5f7-47d4-8b7a-3adb24001d4e","target":"gen-reactnative","type":"Relies On"},{"source":"ac7f5b56-e5f7-47d4-8b7a-3adb24001d4e","target":"gen-golang","type":"Relies On"},{"source":"7c688c6e-548c-4afc-90a9-abb3be0be74d","target":"db810fd1-0a53-4d1c-91a8-fa791b35d594","type":"Relies On"},{"source":"7c688c6e-548c-4afc-90a9-abb3be0be74d","target":"gen-pywb","type":"Relies On"},{"source":"7c688c6e-548c-4afc-90a9-abb3be0be74d","target":"gen-cdxj","type":"Relies On"},{"source":"7c688c6e-548c-4afc-90a9-abb3be0be74d","target":"gen-docker","type":"Relies On"},{"source":"7c688c6e-548c-4afc-90a9-abb3be0be74d","target":"gen-python","type":"Relies On"},{"source":"7c688c6e-548c-4afc-90a9-abb3be0be74d","target":"gen-javascript","type":"Relies On"},{"source":"7c688c6e-548c-4afc-90a9-abb3be0be74d","target":"gen-html","type":"Relies On"},{"source":"7c688c6e-548c-4afc-90a9-abb3be0be74d","target":"gen-css","type":"Relies On"},{"source":"db810fd1-0a53-4d1c-91a8-fa791b35d594","target":"0f123203-306d-42a6-af1e-38a389c80e0c","type":"Relies On"},{"source":"db810fd1-0a53-4d1c-91a8-fa791b35d594","target":"gen-ipld","type":"Relies On"},{"source":"054bb46d-2022-4b1d-8e8f-510ab65d6c55","target":"gen-bitcoin","type":"Relies On"},{"source":"a49a8a7c-6e49-4e12-816d-0a81ca9eb7ca","target":"gen-webbrowser","type":"Relies On"},{"source":"a49a8a7c-6e49-4e12-816d-0a81ca9eb7ca","target":"gen-node-js","type":"Relies On"},{"source":"7fab3f46-3fac-486d-8b53-94f050c715b8","target":"gen-php","type":"Relies On"},{"source":"7fab3f46-3fac-486d-8b53-94f050c715b8","target":"gen-mysql","type":"Relies On"},{"source":"7fab3f46-3fac-486d-8b53-94f050c715b8","target":"gen-apache","type":"Relies On"},{"source":"49c6d755-b841-4729-b687-96de13b32a74","target":"b217de54-e877-4a4b-9d6e-d56f29c0f7d6","type":"Relies On"},{"source":"d2a8d583-358a-4b61-b1b6-6531e00628a6","target":"gen-dat","type":"Relies On"},{"source":"d2a8d583-358a-4b61-b1b6-6531e00628a6","target":"gen-hyperdb","type":"Relies On"},{"source":"d2a8d583-358a-4b61-b1b6-6531e00628a6","target":"gen-kappa-core","type":"Relies On"},{"source":"bfe2a170-b484-48a5-941f-628313785622","target":"gen-ethereum","type":"Relies On"},{"source":"a8d726ce-ab91-4c1a-a925-fe9f664b3292","target":"gen-semantic-web","type":"Relies On"},{"source":"71c05d3f-73c8-4b48-be28-f0c8808e3ca1","target":"gen-severalapacheprojects-apachekara","type":"Relies On"},{"source":"71c05d3f-73c8-4b48-be28-f0c8808e3ca1","target":"gen-apachespark","type":"Relies On"},{"source":"a4d57ba9-b007-4c4e-931e-ec325e2e0c62","target":"gen-php","type":"Relies On"},{"source":"a4d57ba9-b007-4c4e-931e-ec325e2e0c62","target":"gen-js","type":"Relies On"},{"source":"8e578689-e2ae-4bb2-ba8e-fa2fd0f1e83c","target":"gen-decentralizedidentifierdid","type":"Relies On"},{"source":"8e578689-e2ae-4bb2-ba8e-fa2fd0f1e83c","target":"gen-verifiableclaims","type":"Relies On"},{"source":"8e578689-e2ae-4bb2-ba8e-fa2fd0f1e83c","target":"gen-json-ld","type":"Relies On"},{"source":"8f306512-2bc3-4753-ada0-f2eb2339f8f2","target":"db810fd1-0a53-4d1c-91a8-fa791b35d594","type":"Relies On"},{"source":"8f306512-2bc3-4753-ada0-f2eb2339f8f2","target":"3e00b729-5df3-42f1-b41f-cbaca761ea0f","type":"Relies On"},{"source":"8f306512-2bc3-4753-ada0-f2eb2339f8f2","target":"gen-gun","type":"Relies On"},{"source":"8f306512-2bc3-4753-ada0-f2eb2339f8f2","target":"gen-yjs","type":"Relies On"},{"source":"8f306512-2bc3-4753-ada0-f2eb2339f8f2","target":"gen-dweb-transports","type":"Relies On"},{"source":"8f306512-2bc3-4753-ada0-f2eb2339f8f2","target":"gen-dweb-objects","type":"Relies On"},{"source":"3d9a4f8c-45ca-4f68-8662-6f240c1e3db3","target":"gen-ipld","type":"Relies On"},{"source":"12e21bc2-caa0-4a9b-bc69-8a11e7987975","target":"gen-decentralizedidentifier","type":"Relies On"},{"source":"12e21bc2-caa0-4a9b-bc69-8a11e7987975","target":"gen-verifiablecredentials","type":"Relies On"},{"source":"12e21bc2-caa0-4a9b-bc69-8a11e7987975","target":"gen-json-ld","type":"Relies On"},{"source":"c3ad2ab9-c5cc-4027-96b1-b211137a33e1","target":"gen-json-ld","type":"Relies On"},{"source":"b652eafe-1f8f-440b-b4b0-163f330d653d","target":"ba6ee68d-1279-4bbf-98e7-3f397a344acb","type":"Relies On"},{"source":"b652eafe-1f8f-440b-b4b0-163f330d653d","target":"4d3086e8-da85-47f6-b0d7-e24d2e87e3df","type":"Relies On"},{"source":"b652eafe-1f8f-440b-b4b0-163f330d653d","target":"gen-automerge","type":"Relies On"},{"source":"575364de-74b4-49ed-b7ea-2f2bd104626e","target":"db810fd1-0a53-4d1c-91a8-fa791b35d594","type":"Relies On"},{"source":"575364de-74b4-49ed-b7ea-2f2bd104626e","target":"gen-floblockchain","type":"Relies On"},{"source":"575364de-74b4-49ed-b7ea-2f2bd104626e","target":"gen-bitcoin","type":"Relies On"},{"source":"038172fb-bad3-4dde-a280-19d77d6d435a","target":"gen-json-ld","type":"Relies On"},{"source":"038172fb-bad3-4dde-a280-19d77d6d435a","target":"gen-dids-optional","type":"Relies On"},{"source":"b99f34b4-653e-4718-b2da-ab6e27c369f6","target":"gen-etheruem","type":"Relies On"},{"source":"0551c49f-4289-4007-b5cb-b897c69ac18d","target":"gen-datproject","type":"Relies On"},{"source":"0551c49f-4289-4007-b5cb-b897c69ac18d","target":"gen-cordova","type":"Relies On"},{"source":"050f021f-6ea1-4334-ad3b-b6d9c0639faf","target":"gen-decentralizedidentifierdid","type":"Relies On"},{"source":"050f021f-6ea1-4334-ad3b-b6d9c0639faf","target":"gen-json-ld","type":"Relies On"},{"source":"c4421a18-63c4-4d6b-8d64-bbd2e4d0b7f7","target":"8cd148eb-3a40-4184-aeb3-6749e5102496","type":"Relies On"},{"source":"c4421a18-63c4-4d6b-8d64-bbd2e4d0b7f7","target":"gen-react","type":"Relies On"},{"source":"c4421a18-63c4-4d6b-8d64-bbd2e4d0b7f7","target":"gen-yjs","type":"Relies On"},{"source":"c4421a18-63c4-4d6b-8d64-bbd2e4d0b7f7","target":"gen-quill","type":"Relies On"},{"source":"c4421a18-63c4-4d6b-8d64-bbd2e4d0b7f7","target":"gen-handsontable","type":"Relies On"},{"source":"145901ad-44c2-4937-9f66-a6066d966c5e","target":"gen-ethereum","type":"Relies On"},{"source":"145901ad-44c2-4937-9f66-a6066d966c5e","target":"db810fd1-0a53-4d1c-91a8-fa791b35d594","type":"Relies On"},{"source":"145901ad-44c2-4937-9f66-a6066d966c5e","target":"gen-bingchaindb","type":"Relies On"},{"source":"145901ad-44c2-4937-9f66-a6066d966c5e","target":"gen-ocean-protocol","type":"Relies On"},{"source":"dbc019e7-9287-46fe-80a6-01a8227f54fe","target":"gen-jsonld-java","type":"Relies On"},{"source":"dbc019e7-9287-46fe-80a6-01a8227f54fe","target":"gen-txref-conversion-java","type":"Relies On"},{"source":"dbc019e7-9287-46fe-80a6-01a8227f54fe","target":"gen-indy","type":"Relies On"},{"source":"19bfb81b-da07-454d-84b1-7a6bba6cdd48","target":"gen-filesystem","type":"Relies On"},{"source":"19bfb81b-da07-454d-84b1-7a6bba6cdd48","target":"gen-rsync","type":"Relies On"},{"source":"8a625375-0899-481a-a03d-f4390fbba35f","target":"gen-linux","type":"Relies On"},{"source":"8a625375-0899-481a-a03d-f4390fbba35f","target":"gen-ethereum","type":"Relies On"},{"source":"3ca15d3b-a0cc-4dda-b3d2-011094631d09","target":"gen-verifiablecredentials","type":"Relies On"},{"source":"3ca15d3b-a0cc-4dda-b3d2-011094631d09","target":"gen-did","type":"Relies On"},{"source":"3ca15d3b-a0cc-4dda-b3d2-011094631d09","target":"gen-didauth","type":"Relies On"},{"source":"3ca15d3b-a0cc-4dda-b3d2-011094631d09","target":"gen-json-ld","type":"Relies On"},{"source":"24fe90e2-326b-435e-bd1c-c4da3174b869","target":"gen-ethereum","type":"Relies On"},{"source":"24fe90e2-326b-435e-bd1c-c4da3174b869","target":"gen-polkadot","type":"Relies On"},{"source":"24fe90e2-326b-435e-bd1c-c4da3174b869","target":"gen-bigchaindb-2","type":"Relies On"},{"source":"24fe90e2-326b-435e-bd1c-c4da3174b869","target":"gen-ewasm","type":"Relies On"},{"source":"24fe90e2-326b-435e-bd1c-c4da3174b869","target":"gen-interledger","type":"Relies On"},{"source":"24fe90e2-326b-435e-bd1c-c4da3174b869","target":"db810fd1-0a53-4d1c-91a8-fa791b35d594","type":"Relies On"},{"source":"24fe90e2-326b-435e-bd1c-c4da3174b869","target":"gen-python","type":"Relies On"},{"source":"24fe90e2-326b-435e-bd1c-c4da3174b869","target":"gen-javascript","type":"Relies On"},{"source":"24fe90e2-326b-435e-bd1c-c4da3174b869","target":"gen-solidity","type":"Relies On"},{"source":"17e8d32c-2ad3-480d-8de5-e46d380c9c84","target":"gen-odoo","type":"Relies On"},{"source":"17e8d32c-2ad3-480d-8de5-e46d380c9c84","target":"gen-wso2","type":"Relies On"},{"source":"17e8d32c-2ad3-480d-8de5-e46d380c9c84","target":"gen-stellar","type":"Relies On"},{"source":"bf00bfa4-c028-4c4f-ab34-0c3f5d234fb6","target":"gen-verifiable-credentials","type":"Relies On"},{"source":"4e5cfddc-0172-470a-811c-0fad9fa6ecf7","target":"gen-debian","type":"Relies On"},{"source":"4e5cfddc-0172-470a-811c-0fad9fa6ecf7","target":"gen-cjdns","type":"Relies On"},{"source":"4e5cfddc-0172-470a-811c-0fad9fa6ecf7","target":"gen-yggdrasil","type":"Relies On"},{"source":"4e5cfddc-0172-470a-811c-0fad9fa6ecf7","target":"db810fd1-0a53-4d1c-91a8-fa791b35d594","type":"Relies On"},{"source":"4e5cfddc-0172-470a-811c-0fad9fa6ecf7","target":"gen-ssb","type":"Relies On"},{"source":"7214a976-4d59-4a6f-884c-54e46507cec5","target":"gen-ethereum","type":"Relies On"},{"source":"7214a976-4d59-4a6f-884c-54e46507cec5","target":"db810fd1-0a53-4d1c-91a8-fa791b35d594","type":"Relies On"},{"source":"204f46be-056e-4336-8d68-c4d726fd2f14","target":"gen-react","type":"Relies On"},{"source":"204f46be-056e-4336-8d68-c4d726fd2f14","target":"gen-larval","type":"Relies On"},{"source":"204f46be-056e-4336-8d68-c4d726fd2f14","target":"gen-postgresql","type":"Relies On"},{"source":"204f46be-056e-4336-8d68-c4d726fd2f14","target":"gen-dlt","type":"Relies On"},{"source":"7afad370-fe8b-4a81-9562-8fac46b1ea54","target":"gen-hyperledger","type":"Relies On"},{"source":"cd7dbc7b-37d4-4594-8ceb-2979a5c0a3e9","target":"gen-usermanagedaccess-uma","type":"Relies On"},{"source":"cd7dbc7b-37d4-4594-8ceb-2979a5c0a3e9","target":"gen-decentralizedidentifiers","type":"Relies On"},{"source":"cd7dbc7b-37d4-4594-8ceb-2979a5c0a3e9","target":"gen-uport","type":"Relies On"},{"source":"cd7dbc7b-37d4-4594-8ceb-2979a5c0a3e9","target":"gen-verifiablecredentials","type":"Relies On"},{"source":"cd7dbc7b-37d4-4594-8ceb-2979a5c0a3e9","target":"gen-fhir","type":"Relies On"},{"source":"2c5e6666-88da-4129-948b-dcfbe7f3e674","target":"ba6ee68d-1279-4bbf-98e7-3f397a344acb","type":"Relies On"}]};
+  </script>
+  <script>
+    /* === ATLAS NETWORK VIZ === */
+(function() {
+  'use strict';
+
+  // ---------- Setup ----------
+  const canvas = document.getElementById('net');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const tip = document.getElementById('tip');
+  const tipType = document.getElementById('tip-type');
+  const tipLabel = document.getElementById('tip-label');
+  const hoverInfo = document.getElementById('hover-info');
+  const zoomVal = document.getElementById('zoom-val');
+  const panel = document.getElementById('panel');
+  const panelClose = document.getElementById('p-close');
+  const filtersEl = document.getElementById('filters');
+  const searchEl = document.getElementById('search');
+  const loadingEl = document.getElementById('loading');
+
+  // Type color map
+  const TYPE_COLOR = {
+    'Project':      { rgb: [255, 126, 182], glow: [255, 180, 215] },  // pink
+    'Relies On':    { rgb: [126, 255, 158], glow: [180, 255, 200] },  // green
+    'Organisation': { rgb: [255, 255, 255], glow: [255, 255, 255] },  // white
+    'Other':        { rgb: [200, 200, 220], glow: [220, 220, 240] }
+  };
+  function tcol(t) { return TYPE_COLOR[t] || TYPE_COLOR.Other; }
+
+  // ---------- Sizing ----------
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  resize();
+  window.addEventListener('resize', () => { resize(); });
+
+  // ---------- Data prep ----------
+  const NODES = DATA.nodes.map(n => Object.assign({}, n));
+  const EDGES = DATA.edges.map(e => ({ source: e.source, target: e.target, type: e.type }));
+
+  // Build neighbor index
+  const neighbors = new Map();
+  const edgesByNode = new Map();
+  NODES.forEach(n => { neighbors.set(n.id, new Set()); edgesByNode.set(n.id, []); });
+  EDGES.forEach(e => {
+    neighbors.get(e.source).add(e.target);
+    neighbors.get(e.target).add(e.source);
+    edgesByNode.get(e.source).push(e);
+    edgesByNode.get(e.target).push(e);
+  });
+  const nodeById = new Map(NODES.map(n => [n.id, n]));
+
+  // ---------- Filter state ----------
+  const TYPES = ['Project', 'Relies On', 'Organisation'];
+  const visibleTypes = new Set(TYPES);
+
+  // Counts
+  const counts = {};
+  NODES.forEach(n => { counts[n.type] = (counts[n.type] || 0) + 1; });
+
+  // Build filter chips
+  TYPES.forEach(t => {
+    const chip = document.createElement('button');
+    chip.className = 'chip active';
+    chip.dataset.type = t;
+    chip.innerHTML = `<span class="dot"></span>${t}<span class="count">${counts[t]||0}</span>`;
+    chip.addEventListener('click', () => {
+      if (visibleTypes.has(t)) visibleTypes.delete(t); else visibleTypes.add(t);
+      if (visibleTypes.size === 0) { visibleTypes.add(t); return; }
+      chip.classList.toggle('active');
+      simulation.alpha(0.4).restart();
+    });
+    filtersEl.appendChild(chip);
+  });
+
+  // ---------- Force simulation ----------
+  const cx0 = W / 2, cy0 = H / 2;
+  // Scatter nodes randomly so the simulation can settle to a clean spread layout
+  NODES.forEach(n => {
+    n.x = cx0 + (Math.random() - 0.5) * 600;
+    n.y = cy0 + (Math.random() - 0.5) * 400;
+    n.alpha = 0;          // current fade-in opacity (0..1)
+    n.bornAt = -Infinity; // simulation-time of first reveal
+    n.alive = false;
+  });
+
+  const simulation = d3.forceSimulation(NODES)
+    .force('link', d3.forceLink(EDGES).id(d => d.id).distance(d => {
+      const ds = (d.source.degree || 1);
+      const dt = (d.target.degree || 1);
+      return 60 + Math.min(ds, dt) * 8;
+    }).strength(0.4))
+    .force('charge', d3.forceManyBody().strength(d => -120 - (d.degree || 0) * 18).distanceMax(600))
+    .force('center', d3.forceCenter(cx0, cy0).strength(0.05))
+    .force('collide', d3.forceCollide().radius(d => 8 + Math.sqrt(d.degree || 1) * 3).iterations(2))
+    .alphaDecay(0.015)
+    .velocityDecay(0.35)
+    .stop();
+
+  // Pre-settle the layout BEFORE the animation begins. This is invisible to the user —
+  // nodes are at alpha 0 — but it means each node already sits at its final clean position
+  // by the time we fade it in. No mid-animation chaos, no overlapping glow blobs.
+  for (let i = 0; i < 300; i++) simulation.tick();
+
+  // Resume the simulation gently in the background so the network can keep breathing.
+  simulation.alpha(0.04).restart();
+  simulation.on('tick', () => { /* draw loop renders */ });
+
+  // ---------- Growth animation ----------
+  // BFS from highest-degree node, preferring high-degree neighbors first → grows outward
+  // through the dense core and then out to the periphery.
+  function computeBirthOrder() {
+    if (NODES.length === 0) return [];
+    const seed = NODES.reduce((a, b) => ((a.degree||0) > (b.degree||0) ? a : b));
+    const order = [];
+    const visited = new Set([seed.id]);
+    const queue = [seed];
+    while (queue.length) {
+      const n = queue.shift();
+      order.push(n);
+      const nbrs = [...(neighbors.get(n.id) || [])]
+        .map(id => nodeById.get(id))
+        .filter(x => x && !visited.has(x.id))
+        .sort((a, b) => (b.degree||0) - (a.degree||0));
+      for (const x of nbrs) { visited.add(x.id); queue.push(x); }
+    }
+    // Disconnected components: BFS each
+    for (const n of NODES) {
+      if (visited.has(n.id)) continue;
+      visited.add(n.id); order.push(n);
+      const localQ = [n];
+      while (localQ.length) {
+        const m = localQ.shift();
+        const nbrs = [...(neighbors.get(m.id) || [])]
+          .map(id => nodeById.get(id))
+          .filter(x => x && !visited.has(x.id))
+          .sort((a, b) => (b.degree||0) - (a.degree||0));
+        for (const x of nbrs) { visited.add(x.id); order.push(x); localQ.push(x); }
+      }
+    }
+    return order;
+  }
+  const birthOrder = computeBirthOrder();
+  const seedNode = birthOrder[0];
+
+  // Reveal cadence: slow dramatic start (single seed, then a few cousins),
+  // then accelerating cascade out to the periphery.
+  function cadenceAt(i) {
+    if (i < 1) return 0;
+    if (i < 4) return 380;
+    if (i < 12) return 150;
+    if (i < 30) return 80;
+    if (i < 70) return 48;
+    return 28;
+  }
+  let _cum = 0;
+  birthOrder.forEach((n, i) => { n.birthDelay = _cum; _cum += cadenceAt(i); });
+  const FADE_MS = 700;            // each node fades in over this duration
+  const TOTAL_GROWTH_MS = _cum + FADE_MS + 700;
+
+  let growthStart = null;
+  let growthDone = false;
+
+  function tickGrowth(now) {
+    if (growthStart == null) {
+      growthStart = now;
+      loadingEl.classList.add('gone');
+    }
+    const elapsed = now - growthStart;
+    for (const n of birthOrder) {
+      if (elapsed >= n.birthDelay) {
+        if (!n.alive) { n.alive = true; n.bornAt = elapsed; }
+        const t = Math.min(1, (elapsed - n.birthDelay) / FADE_MS);
+        n.alpha = 1 - Math.pow(1 - t, 3); // easeOutCubic fade
+      } else {
+        n.alpha = 0;
+        n.alive = false;
+      }
+    }
+    if (!growthDone && elapsed >= TOTAL_GROWTH_MS) {
+      growthDone = true;
+      NODES.forEach(n => { n.alpha = 1; n.alive = true; });
+    }
+  }
+
+  function growthElapsed() {
+    return growthStart == null ? 0 : (performance.now() - growthStart);
+  }
+
+  // ---------- Camera (pan + zoom) ----------
+  // Start zoomed close on the seed node — it lands center-stage
+  let camK = 2.8;
+  let camX = W / 2 - seedNode.x * camK;
+  let camY = H / 2 - seedNode.y * camK;
+  let autoCameraOn = true;
+
+  function computeFit() {
+    // Fit to nodes that have any visible alpha — camera follows the growing bloom
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    let cnt = 0;
+    for (const n of NODES) {
+      if (n.alpha < 0.05) continue;
+      cnt++;
+      if (n.x < minX) minX = n.x;
+      if (n.y < minY) minY = n.y;
+      if (n.x > maxX) maxX = n.x;
+      if (n.y > maxY) maxY = n.y;
+    }
+    if (cnt === 0) return null;
+    const w = Math.max(60, maxX - minX), h = Math.max(60, maxY - minY);
+    const padding = 140;
+    // Allow tighter zoom while growing; cap at 1.2 once everything is in
+    const maxK = growthDone ? 1.2 : 3.0;
+    const k = Math.min((W - padding * 2) / w, (H - padding * 2) / h, maxK);
+    const ncx = (minX + maxX) / 2;
+    const ncy = (minY + maxY) / 2;
+    return { k, x: W / 2 - ncx * k, y: H / 2 - ncy * k, ncx, ncy };
+  }
+
+  function applyAutoCamera() {
+    if (!autoCameraOn) return;
+    const fit = computeFit();
+    if (!fit) return;
+    // Faster lerp during growth so camera tracks the expanding boundary; slower after
+    const lerp = growthDone ? 0.03 : 0.055;
+    camK += (fit.k - camK) * lerp;
+    camX += (fit.x - camX) * lerp;
+    camY += (fit.y - camY) * lerp;
+  }
+
+  function autoFit() {
+    autoCameraOn = true;
+    const target = computeFit();
+    if (target) {
+      camK = target.k;
+      camX = W / 2 - target.ncx * camK;
+      camY = H / 2 - target.ncy * camK;
+    }
+  }
+
+  function s2w(sx, sy) { return [(sx - camX) / camK, (sy - camY) / camK]; }
+  function w2s(wx, wy) { return [wx * camK + camX, wy * camK + camY]; }
+
+  // ---------- Interaction ----------
+  let hoverNode = null;
+  let selectedNode = null;
+  let draggingNode = null;
+  let panning = false;
+  let panStart = null;
+  let lastMouse = { x: 0, y: 0 };
+  let mouseDownAt = null;
+
+  canvas.addEventListener('mousedown', (e) => {
+    const [wx, wy] = s2w(e.clientX, e.clientY);
+    mouseDownAt = { x: e.clientX, y: e.clientY };
+    const n = pickNode(wx, wy);
+    if (n) {
+      draggingNode = n;
+      n.fx = n.x; n.fy = n.y;
+      simulation.alphaTarget(0.25).restart();
+    } else {
+      panning = true;
+      panStart = { x: e.clientX - camX, y: e.clientY - camY };
+      autoCameraOn = false;
+    }
+  });
+  canvas.addEventListener('mousemove', (e) => {
+    lastMouse.x = e.clientX; lastMouse.y = e.clientY;
+    if (draggingNode) {
+      const [wx, wy] = s2w(e.clientX, e.clientY);
+      draggingNode.fx = wx; draggingNode.fy = wy;
+    } else if (panning) {
+      camX = e.clientX - panStart.x;
+      camY = e.clientY - panStart.y;
+    } else {
+      const [wx, wy] = s2w(e.clientX, e.clientY);
+      const n = pickNode(wx, wy);
+      if (n !== hoverNode) {
+        hoverNode = n;
+        updateTooltip();
+        canvas.style.cursor = n ? 'pointer' : (panning ? 'grabbing' : 'default');
+      } else if (n) {
+        updateTooltipPos();
+      }
+    }
+  });
+  canvas.addEventListener('mouseup', (e) => {
+    const moved = mouseDownAt && (Math.abs(e.clientX - mouseDownAt.x) + Math.abs(e.clientY - mouseDownAt.y)) > 6;
+    if (draggingNode) {
+      if (!moved) {
+        // click
+        selectNode(draggingNode);
+      }
+      // release pin after a beat
+      const n = draggingNode;
+      setTimeout(() => { n.fx = null; n.fy = null; }, 50);
+      draggingNode = null;
+      simulation.alphaTarget(0);
+    } else if (panning) {
+      panning = false;
+      // If this was a click (not a drag) on empty space, and the panel is open, close it
+      if (!moved && panel.classList.contains('open')) {
+        closePanel();
+      }
+    }
+    mouseDownAt = null;
+  });
+  canvas.addEventListener('mouseleave', () => {
+    hoverNode = null; updateTooltip();
+  });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    autoCameraOn = false;
+    const factor = Math.exp(-e.deltaY * 0.0015);
+    const newK = Math.max(0.15, Math.min(4, camK * factor));
+    // zoom toward cursor
+    const [wx, wy] = s2w(e.clientX, e.clientY);
+    camK = newK;
+    camX = e.clientX - wx * camK;
+    camY = e.clientY - wy * camK;
+  }, { passive: false });
+
+  // Touch support (basic)
+  let touchState = null;
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      const [wx, wy] = s2w(t.clientX, t.clientY);
+      const n = pickNode(wx, wy);
+      touchState = { mode: n ? 'drag' : 'pan', node: n, sx: t.clientX, sy: t.clientY, camX, camY };
+      if (n) { n.fx = n.x; n.fy = n.y; simulation.alphaTarget(0.25).restart(); }
+      else { autoCameraOn = false; }
+    } else if (e.touches.length === 2) {
+      autoCameraOn = false;
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      touchState = { mode: 'pinch', dist: Math.hypot(dx, dy), k: camK,
+        cx: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+        cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
+      const [wx, wy] = s2w(touchState.cx, touchState.cy);
+      touchState.wx = wx; touchState.wy = wy;
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (!touchState) return;
+    if (touchState.mode === 'pan' && e.touches.length === 1) {
+      const t = e.touches[0];
+      camX = touchState.camX + (t.clientX - touchState.sx);
+      camY = touchState.camY + (t.clientY - touchState.sy);
+    } else if (touchState.mode === 'drag' && e.touches.length === 1) {
+      const t = e.touches[0];
+      const [wx, wy] = s2w(t.clientX, t.clientY);
+      touchState.node.fx = wx; touchState.node.fy = wy;
+    } else if (touchState.mode === 'pinch' && e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const newK = Math.max(0.15, Math.min(4, touchState.k * (dist / touchState.dist)));
+      camK = newK;
+      camX = touchState.cx - touchState.wx * camK;
+      camY = touchState.cy - touchState.wy * camK;
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchend', (e) => {
+    if (touchState && touchState.mode === 'drag' && touchState.node) {
+      const n = touchState.node;
+      // if a quick tap with little movement, treat as select
+      selectNode(n);
+      setTimeout(() => { n.fx = null; n.fy = null; }, 50);
+      simulation.alphaTarget(0);
+    } else if (touchState && touchState.mode === 'pan' && panel.classList.contains('open')) {
+      // Detect tap on empty area (no significant movement) → close panel
+      const t = e.changedTouches[0];
+      if (t) {
+        const dx = Math.abs(t.clientX - touchState.sx);
+        const dy = Math.abs(t.clientY - touchState.sy);
+        if (dx + dy < 8) closePanel();
+      }
+    }
+    touchState = null;
+  });
+
+  function pickNode(wx, wy) {
+    // search in reverse order (top-rendered first)
+    let best = null, bestD = Infinity;
+    for (let i = NODES.length - 1; i >= 0; i--) {
+      const n = NODES[i];
+      if (n.alpha < 0.2) continue; // can't pick what isn't visible yet
+      if (!visibleTypes.has(n.type)) continue;
+      const r = nodeRadius(n) + 6 / camK;
+      const dx = n.x - wx, dy = n.y - wy;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < r*r && d2 < bestD) { best = n; bestD = d2; }
+    }
+    return best;
+  }
+
+  function nodeRadius(n) {
+    return 2.5 + Math.sqrt(n.degree || 1) * 2.5;
+  }
+
+  function updateTooltip() {
+    if (hoverNode) {
+      tip.dataset.type = hoverNode.type;
+      tipType.textContent = hoverNode.type;
+      tipLabel.textContent = hoverNode.label;
+      tip.classList.add('visible');
+      hoverInfo.innerHTML = `<span class="v">${escapeHtml(hoverNode.label)}</span> · ${hoverNode.type} · ${hoverNode.degree} connection${hoverNode.degree===1?'':'s'}`;
+      updateTooltipPos();
+    } else {
+      tip.classList.remove('visible');
+      hoverInfo.textContent = '— hover a node —';
+      hoverInfo.className = 'hint';
+    }
+  }
+  function updateTooltipPos() {
+    tip.style.left = lastMouse.x + 'px';
+    tip.style.top = lastMouse.y + 'px';
+  }
+
+  // ---------- Selection / detail panel ----------
+  function selectNode(n) {
+    selectedNode = n;
+    panel.classList.add('open');
+    document.getElementById('p-type').dataset.type = n.type;
+    document.getElementById('p-type-text').textContent = n.type;
+    document.getElementById('p-type').querySelector('.dot').style.background = `rgb(${tcol(n.type).rgb.join(',')})`;
+    document.getElementById('p-type').querySelector('.dot').style.color = `rgb(${tcol(n.type).rgb.join(',')})`;
+    document.getElementById('p-title').textContent = n.label;
+    const body = document.getElementById('p-body');
+    body.innerHTML = renderPanelBody(n);
+
+    // wire neighbor click — just call selectNode, which will re-focus the camera
+    body.querySelectorAll('.neighbor').forEach(el => {
+      el.addEventListener('click', () => {
+        const id = el.dataset.id;
+        const target = nodeById.get(id);
+        if (target) selectNode(target);
+      });
+    });
+
+    // Frame the node beside the panel
+    focusNode(n);
+  }
+
+  function renderPanelBody(n) {
+    const out = [];
+    // Description / tag line
+    if (n.tag_line) {
+      out.push(`<div class="field"><div class="field-label">Tagline</div><div class="field-value dim">${escapeHtml(n.tag_line)}</div></div>`);
+    }
+    if (n.description) {
+      const cleaned = cleanMarkdown(n.description);
+      out.push(`<div class="field"><div class="field-label">Description</div><div class="field-value description">${escapeHtml(cleaned)}</div></div>`);
+    }
+    // URLs
+    const linkFields = [
+      ['url','Website'], ['github_repo','Github'], ['github_profile','Github Profile'],
+      ['twitter','Twitter'], ['community','Community']
+    ];
+    const links = [];
+    for (const [k, label] of linkFields) {
+      if (n[k]) {
+        const v = String(n[k]).trim();
+        const href = v.startsWith('http') ? v : 'https://' + v;
+        links.push(`<div><span style="color:var(--ink-dimmer);font-size:9px;letter-spacing:0.18em;text-transform:uppercase;">${label} · </span><a href="${escapeAttr(href)}" target="_blank" rel="noopener">${escapeHtml(v.replace(/^https?:\/\//,''))}</a></div>`);
+      }
+    }
+    if (links.length) {
+      out.push(`<div class="field"><div class="field-label">Links</div><div class="field-value">${links.join('')}</div></div>`);
+    }
+    // Tags / areas
+    if (n.tags && n.tags.length) {
+      out.push(`<div class="field"><div class="field-label">Tags</div><div class="tag-row">${n.tags.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div></div>`);
+    }
+    if (n.areas_of_work && n.areas_of_work.length) {
+      out.push(`<div class="field"><div class="field-label">Areas of Work</div><div class="tag-row">${n.areas_of_work.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div></div>`);
+    }
+    if (n.stack && n.stack.length) {
+      out.push(`<div class="field"><div class="field-label">Stack</div><div class="tag-row">${n.stack.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div></div>`);
+    }
+    // Misc fields
+    const miscFields = [
+      ['maturity','Maturity'], ['topology','Network Topology'], ['encryption','Encryption'],
+      ['license','License'], ['organisation','Organisation'], ['project_type','Project Type'],
+      ['common_name','Common Name']
+    ];
+    const misc = [];
+    for (const [k, label] of miscFields) {
+      if (n[k]) misc.push(`<div style="margin-bottom:6px;"><span style="color:var(--ink-dimmer);font-size:9px;letter-spacing:0.18em;text-transform:uppercase;">${label} · </span><span class="field-value">${escapeHtml(String(n[k]))}</span></div>`);
+    }
+    if (misc.length) {
+      out.push(`<div class="field"><div class="field-label">Properties</div>${misc.join('')}</div>`);
+    }
+    // Metrics
+    const metrics = [];
+    if (n.closeness != null && n.closeness > 0) metrics.push(`closeness ${(+n.closeness).toFixed(4)}`);
+    if (n.betweenness != null && n.betweenness > 0) metrics.push(`betweenness ${(+n.betweenness).toFixed(4)}`);
+    metrics.push(`degree ${n.degree}`);
+    out.push(`<div class="field"><div class="field-label">Metrics</div><div class="field-value dim">${metrics.join(' · ')}</div></div>`);
+    // Neighbors
+    const ns = Array.from(neighbors.get(n.id) || []).map(id => nodeById.get(id)).filter(Boolean);
+    if (ns.length) {
+      ns.sort((a, b) => (b.degree||0) - (a.degree||0));
+      out.push(`<div class="field"><div class="field-label">Connected · ${ns.length}</div><div class="neighbors">${
+        ns.map(x => `<div class="neighbor" data-id="${escapeAttr(x.id)}" data-type="${escapeAttr(x.type)}"><span class="dot"></span><span class="label">${escapeHtml(x.label)}</span><span class="meta">${escapeHtml(x.type)}</span></div>`).join('')
+      }</div></div>`);
+    }
+    return out.join('');
+  }
+
+  function cleanMarkdown(s) {
+    return s
+      .replace(/!\[.*?\]\(.*?\)/g, '')          // images
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')  // links → text
+      .replace(/^[ \t]*#+\s*/gm, '')            // headings (with possible leading ws)
+      .replace(/#+(?=[A-Za-z])/g, '')           // inline ### at start of word
+      .replace(/\*\*(.*?)\*\*/g, '$1')          // bold
+      .replace(/\*(.*?)\*/g, '$1')              // italic
+      .replace(/`(.*?)`/g, '$1')                // inline code
+      .replace(/^>\s?/gm, '')                   // blockquotes
+      .replace(/^\s*[-*+]\s+/gm, '• ')          // bullets
+      .replace(/\n{3,}/g, '\n\n')
+      .replace(/[ \t]+\n/g, '\n')               // trailing whitespace
+      .trim();
+  }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function escapeAttr(s) { return escapeHtml(s); }
+
+  panelClose.addEventListener('click', () => {
+    closePanel();
+  });
+
+  // ---------- Focus / restore view ----------
+  let preFocusView = null;  // {k, x, y} — the wide view saved before user clicked a node
+  let isFocused = false;
+  let cameraAnimRAF = null; // current camera animation handle (so we can cancel)
+
+  function animateCamera(targetK, targetX, targetY, dur = 600) {
+    if (cameraAnimRAF) cancelAnimationFrame(cameraAnimRAF);
+    const startK = camK, startX = camX, startY = camY;
+    const t0 = performance.now();
+    function step(now) {
+      let t = Math.min(1, (now - t0) / dur);
+      t = 1 - Math.pow(1 - t, 3); // easeOutCubic
+      camK = startK + (targetK - startK) * t;
+      camX = startX + (targetX - startX) * t;
+      camY = startY + (targetY - startY) * t;
+      if (t < 1) cameraAnimRAF = requestAnimationFrame(step);
+      else cameraAnimRAF = null;
+    }
+    cameraAnimRAF = requestAnimationFrame(step);
+  }
+
+  function focusNode(n) {
+    // Save the wide view exactly once, the first time a focus starts.
+    // Subsequent neighbor-clicks while panel is open stay "in focus mode" — closing returns to the original wide view.
+    if (!isFocused) {
+      preFocusView = { k: camK, x: camX, y: camY };
+    }
+    isFocused = true;
+    autoCameraOn = false; // don't let the auto-fit fight the focus
+
+    // Target screen position: visually centered in the area NOT covered by the info panel.
+    // Desktop panel sits top:70 right:24 width:380. Mobile panel sits at the bottom.
+    const isMobile = W <= 720;
+    let targetScreenX, targetScreenY;
+    if (isMobile) {
+      // Panel occupies the bottom; place the node in the upper portion, horizontally centered
+      targetScreenX = W / 2;
+      targetScreenY = Math.max(140, H * 0.32);
+    } else {
+      const panelLeftEdge = W - 24 - 380; // matches CSS
+      targetScreenX = panelLeftEdge / 2;   // midpoint between screen-left (0) and panel-left
+      targetScreenY = H / 2;
+    }
+
+    const targetK = Math.max(camK, 1.6);
+    const targetX = targetScreenX - n.x * targetK;
+    const targetY = targetScreenY - n.y * targetK;
+    animateCamera(targetK, targetX, targetY, 650);
+  }
+
+  function restorePreviousView() {
+    if (!preFocusView) return;
+    const tv = preFocusView;
+    preFocusView = null;
+    isFocused = false;
+    animateCamera(tv.k, tv.x, tv.y, 650);
+  }
+
+  function closePanel() {
+    panel.classList.remove('open');
+    selectedNode = null;
+    restorePreviousView();
+  }
+
+  // ---------- Search ----------
+  searchEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const q = searchEl.value.trim().toLowerCase();
+      if (!q) return;
+      const match = NODES.find(n => n.label.toLowerCase().includes(q));
+      if (match) selectNode(match);  // selectNode handles focus + panel
+    } else if (e.key === 'Escape') {
+      searchEl.value = '';
+      searchEl.blur();
+    }
+  });
+
+  // ---------- Particles (nutrient flow) ----------
+  const PARTICLE_COUNT = 90;
+  const particles = [];
+  function makeParticle() {
+    const e = EDGES[Math.floor(Math.random() * EDGES.length)];
+    return { e, t: Math.random(), v: 0.0015 + Math.random() * 0.003 };
+  }
+  for (let i = 0; i < PARTICLE_COUNT; i++) particles.push(makeParticle());
+
+  // ---------- Stable edge curvature (avoid duplicate-edge overlap) ----------
+  // pre-hash a curvature offset for each edge
+  EDGES.forEach((e, i) => {
+    // small alternating offset; deterministic by index
+    e._curve = ((i * 1664525 + 1013904223) % 100) / 100 * 0.25 - 0.125;
+    if (Math.abs(e._curve) < 0.04) e._curve = 0.06 * (i % 2 ? 1 : -1);
+  });
+
+  // ---------- Rendering ----------
+  let frame = 0;
+  function render() {
+    frame++;
+    // Clear with deep space gradient (cheaper: just black + ambient)
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+
+    // Ambient dust (low-alpha clear effect: skip — already cleared)
+    // Soft radial vignette is in the CSS background; we paint over it.
+    // To preserve the radial bg, instead clear with rgba semi-transparent? But canvas has alpha:false. So instead we draw a very dark gradient now.
+    // (kept clean black — body bg shows through outside if we don't fill, but we fill fully here.)
+    // Add a soft glow center
+    const grd = ctx.createRadialGradient(W*0.5, H*0.5, 0, W*0.5, H*0.5, Math.max(W,H)*0.7);
+    grd.addColorStop(0, 'rgba(20,12,40,0.6)');
+    grd.addColorStop(0.4, 'rgba(8,4,18,0.4)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0,0,W,H);
+
+    // Apply camera
+    ctx.save();
+    ctx.translate(camX, camY);
+    ctx.scale(camK, camK);
+
+    // Determine highlight set
+    const focusN = hoverNode || selectedNode;
+    const focusSet = focusN ? new Set([focusN.id, ...neighbors.get(focusN.id)]) : null;
+
+    // ---- Pass 1: Edges (with glow halo) ----
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Outer glow pass (additive)
+    ctx.globalCompositeOperation = 'lighter';
+
+    const _elapsed = growthElapsed();
+
+    for (const e of EDGES) {
+      const s = e.source, t = e.target;
+      if (!visibleTypes.has(s.type) || !visibleTypes.has(t.type)) continue;
+      // Edge fade tracks the alpha of its endpoints; both must be at least somewhat visible
+      const edgeFade = Math.min(s.alpha, t.alpha);
+      if (edgeFade < 0.02) continue;
+      const dimmed = focusSet && !(focusSet.has(s.id) && focusSet.has(t.id));
+      const colorA = tcol(s.type).rgb, colorB = tcol(t.type).rgb;
+      // midpoint with perpendicular offset
+      const dx = t.x - s.x, dy = t.y - s.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const mx = (s.x + t.x) / 2 + (-dy / len) * len * e._curve;
+      const my = (s.y + t.y) / 2 + (dx / len) * len * e._curve;
+
+      // gradient stroke
+      const grad = ctx.createLinearGradient(s.x, s.y, t.x, t.y);
+      const aMain = (dimmed ? 0.06 : 0.32) * edgeFade;
+      const aGlow = (dimmed ? 0.015 : 0.10) * edgeFade;
+      grad.addColorStop(0, `rgba(${colorA[0]},${colorA[1]},${colorA[2]},${aMain})`);
+      grad.addColorStop(1, `rgba(${colorB[0]},${colorB[1]},${colorB[2]},${aMain})`);
+
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.quadraticCurveTo(mx, my, t.x, t.y);
+
+      // glow layer
+      ctx.strokeStyle = `rgba(255,255,255,${aGlow})`;
+      ctx.lineWidth = 3 / camK;
+      ctx.stroke();
+
+      // main line
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 0.7 / camK;
+      ctx.stroke();
+    }
+
+    // ---- Particles along edges ----
+    for (const p of particles) {
+      p.t += p.v;
+      if (p.t >= 1) { Object.assign(p, makeParticle()); p.t = 0; }
+      const e = p.e;
+      const ea = Math.min(e.source.alpha, e.target.alpha);
+      if (ea < 0.1) continue;
+      if (!visibleTypes.has(e.source.type) || !visibleTypes.has(e.target.type)) continue;
+      const dimmed = focusSet && !(focusSet.has(e.source.id) && focusSet.has(e.target.id));
+      const s = e.source, t = e.target;
+      const dx = t.x - s.x, dy = t.y - s.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const mx = (s.x + t.x) / 2 + (-dy / len) * len * e._curve;
+      const my = (s.y + t.y) / 2 + (dx / len) * len * e._curve;
+      // quadratic point
+      const it = p.t, oit = 1 - it;
+      const px = oit*oit*s.x + 2*oit*it*mx + it*it*t.x;
+      const py = oit*oit*s.y + 2*oit*it*my + it*it*t.y;
+      // color interp by type endpoints
+      const c1 = tcol(s.type).rgb, c2 = tcol(t.type).rgb;
+      const cr = c1[0] + (c2[0]-c1[0])*it;
+      const cg = c1[1] + (c2[1]-c1[1])*it;
+      const cb = c1[2] + (c2[2]-c1[2])*it;
+      const fade = Math.sin(it * Math.PI); // brighter mid-edge
+      const a = (dimmed ? 0.15 : 0.7) * fade * ea;
+      ctx.beginPath();
+      ctx.arc(px, py, 1.6 / camK, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${cr|0},${cg|0},${cb|0},${a})`;
+      ctx.fill();
+      // tiny glow
+      ctx.beginPath();
+      ctx.arc(px, py, 4 / camK, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${cr|0},${cg|0},${cb|0},${a*0.18})`;
+      ctx.fill();
+    }
+
+    // ---- Nodes ----
+    for (const n of NODES) {
+      if (n.alpha < 0.01) continue;
+      if (!visibleTypes.has(n.type)) continue;
+      const dimmed = focusSet && !focusSet.has(n.id);
+      const isFocus = focusN && n.id === focusN.id;
+      const c = tcol(n.type);
+      const r = nodeRadius(n);
+      const na = n.alpha;
+      // breathing
+      const breath = 1 + 0.05 * Math.sin(frame * 0.02 + n.x * 0.01);
+
+      // Brief birth flash that fades quickly — keeps the magic of "popping in" without
+      // distorting the node's size or glow shape
+      const age = _elapsed - n.bornAt;
+      let flashAlpha = 0;
+      if (age >= 0 && age < 600) {
+        const bt = age / 600;
+        flashAlpha = (1 - bt) * (1 - bt) * 0.7;
+      }
+
+      const rr = r * breath;
+
+      // outer halo — original lighting values, modulated by n.alpha
+      const haloR = rr * 6;
+      const halo = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, haloR);
+      const ha = (dimmed ? 0.04 : (isFocus ? 0.45 : 0.18)) * na;
+      halo.addColorStop(0, `rgba(${c.glow[0]},${c.glow[1]},${c.glow[2]},${ha})`);
+      halo.addColorStop(0.4, `rgba(${c.glow[0]},${c.glow[1]},${c.glow[2]},${ha*0.3})`);
+      halo.addColorStop(1, `rgba(${c.glow[0]},${c.glow[1]},${c.glow[2]},0)`);
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // mid glow
+      const mid = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, rr * 2.4);
+      const ma = (dimmed ? 0.2 : (isFocus ? 1 : 0.7)) * na;
+      mid.addColorStop(0, `rgba(${c.rgb[0]},${c.rgb[1]},${c.rgb[2]},${ma})`);
+      mid.addColorStop(1, `rgba(${c.rgb[0]},${c.rgb[1]},${c.rgb[2]},0)`);
+      ctx.fillStyle = mid;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, rr * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // birth flash — bright white burst that decays
+      if (flashAlpha > 0) {
+        const flashR = rr * 8;
+        const flash = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, flashR);
+        flash.addColorStop(0, `rgba(255,255,255,${flashAlpha})`);
+        flash.addColorStop(0.3, `rgba(255,255,255,${flashAlpha*0.5})`);
+        flash.addColorStop(1, `rgba(255,255,255,0)`);
+        ctx.fillStyle = flash;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, flashR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // bright core
+      const coreA = (dimmed ? 0.4 : (isFocus ? 1 : 0.95)) * na;
+      ctx.fillStyle = `rgba(255,255,255,${coreA})`;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, Math.max(0.6, rr * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+
+    // ---- Labels for highlighted/large nodes ----
+    if (camK > 0.4) {
+      ctx.font = `300 ${10 / camK}px 'JetBrains Mono', monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (const n of NODES) {
+        if (n.alpha < 0.5) continue;
+        if (!visibleTypes.has(n.type)) continue;
+        const isFocus = focusN && (n.id === focusN.id || (focusSet && focusSet.has(n.id)));
+        const showByDegree = (n.degree || 0) >= 4 && camK > 0.6;
+        if (!isFocus && !showByDegree) continue;
+        const dimmed = focusSet && !focusSet.has(n.id);
+        if (dimmed) continue;
+        const r = nodeRadius(n);
+        const txt = n.label.length > 36 ? n.label.slice(0, 34) + '…' : n.label;
+        const la = n.alpha; // label alpha matches node alpha
+        // shadow / glow
+        ctx.fillStyle = `rgba(0,0,0,${0.7 * la})`;
+        ctx.fillText(txt, n.x + 1/camK, n.y + r + 6/camK + 1/camK);
+        ctx.fillStyle = isFocus
+          ? `rgba(255,255,255,${0.98 * la})`
+          : `rgba(220,220,235,${0.8 * la})`;
+        ctx.fillText(txt, n.x, n.y + r + 6/camK);
+      }
+    }
+
+    ctx.restore();
+
+    // UI updates
+    zoomVal.textContent = camK.toFixed(2) + '×';
+
+    // Drive the growth animation and auto-camera follow
+    tickGrowth(performance.now());
+    applyAutoCamera();
+
+    requestAnimationFrame(render);
+  }
+  requestAnimationFrame(render);
+
+  // Safety: ensure loading screen always disappears
+  setTimeout(() => loadingEl.classList.add('gone'), 2500);
+
+  // Reset view button — clear any active focus and snap to full fit
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    preFocusView = null;
+    isFocused = false;
+    panel.classList.remove('open');
+    selectedNode = null;
+    autoFit();
+  });
+
+  // Escape closes the panel and restores the wide view
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (panel.classList.contains('open')) {
+        closePanel();
+      }
+    }
+  });
+
+})();
+
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+pocketbase
+pb_data/
+pb_public/
+*.zip
+__pycache__/
+.env

@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>DWEB Map // The Living Web</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@200;300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #03030a;
+    --bg-2: #07071a;
+    --ink: #e8e8f0;
+    --ink-dim: #8a8aa0;
+    --ink-dimmer: #4a4a60;
+    --line: rgba(232,232,240,0.08);
+    --line-2: rgba(232,232,240,0.18);
+    --accent-project: #ff7eb6;
+    --accent-tech: #7eff9e;
+    --accent-org: #ffffff;
+    --panel: rgba(8,8,18,0.78);
+    --panel-edge: rgba(255,255,255,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: radial-gradient(ellipse at center, var(--bg-2) 0%, var(--bg) 70%, #000 100%);
+    color: var(--ink);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-weight: 300;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    cursor: default;
+  }
+  #stage {
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse at 30% 40%, rgba(255,126,182,0.04) 0%, transparent 50%),
+      radial-gradient(ellipse at 70% 60%, rgba(126,255,158,0.03) 0%, transparent 50%),
+      radial-gradient(ellipse at center, var(--bg-2) 0%, #000 80%);
+  }
+  canvas { position: absolute; inset: 0; display: block; }
+
+  /* --- HEADER --- */
+  .header {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 18px 24px;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    pointer-events: none;
+    z-index: 10;
+    gap: 24px;
+  }
+  .brand {
+    pointer-events: auto;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .brand .mark {
+    font-size: 11px; font-weight: 500;
+    letter-spacing: 0.42em;
+    color: var(--ink);
+    text-transform: uppercase;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .brand .mark::before {
+    content: ''; display: inline-block;
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--ink);
+    box-shadow: 0 0 12px var(--ink), 0 0 24px rgba(255,255,255,0.4);
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(0.85); } }
+  .brand .sub {
+    font-size: 10px; font-weight: 200;
+    letter-spacing: 0.18em;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+    padding-left: 18px;
+  }
+
+  .controls {
+    pointer-events: auto;
+    display: flex; gap: 8px; align-items: center;
+    flex-wrap: wrap; justify-content: flex-end;
+  }
+  .search {
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--panel-edge);
+    border-radius: 2px;
+    padding: 8px 12px;
+    display: flex; align-items: center; gap: 8px;
+    width: 260px;
+  }
+  .search input {
+    background: transparent; border: 0; outline: 0;
+    color: var(--ink);
+    font-family: inherit; font-size: 11px;
+    font-weight: 300; letter-spacing: 0.06em;
+    flex: 1;
+    text-transform: lowercase;
+  }
+  .search input::placeholder { color: var(--ink-dimmer); text-transform: uppercase; letter-spacing: 0.2em; font-size: 10px; }
+  .search .icon {
+    width: 10px; height: 10px;
+    border: 1px solid var(--ink-dim);
+    border-radius: 50%;
+    position: relative;
+  }
+  .search .icon::after {
+    content: ''; position: absolute;
+    right: -4px; bottom: -4px;
+    width: 5px; height: 1px;
+    background: var(--ink-dim);
+    transform: rotate(45deg);
+  }
+  .filter-row {
+    display: flex; gap: 4px;
+  }
+  .chip {
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--panel-edge);
+    border-radius: 2px;
+    padding: 8px 12px;
+    font-family: inherit;
+    font-size: 9px; font-weight: 400;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .chip:hover { color: var(--ink); border-color: var(--line-2); }
+  .chip.active { color: var(--ink); border-color: var(--line-2); background: rgba(255,255,255,0.04); }
+  .chip .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    box-shadow: 0 0 8px currentColor;
+  }
+  .chip[data-type="Project"] .dot { background: var(--accent-project); color: var(--accent-project); }
+  .chip[data-type="Relies On"] .dot { background: var(--accent-tech); color: var(--accent-tech); }
+  .chip[data-type="Organisation"] .dot { background: var(--accent-org); color: var(--accent-org); }
+  .chip .count { font-size: 8px; color: var(--ink-dimmer); margin-left: 4px; }
+
+  /* --- BOTTOM STATUS BAR --- */
+  .status {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    padding: 14px 24px;
+    display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none;
+    z-index: 10;
+    font-size: 9px; font-weight: 200;
+    letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--ink-dim);
+    gap: 24px;
+  }
+  .status .left, .status .right { display: flex; gap: 18px; align-items: center; }
+  .status .hint { color: var(--ink-dimmer); }
+  .status .v { color: var(--ink); font-weight: 400; }
+  .reset-btn {
+    pointer-events: auto;
+    background: transparent;
+    border: 1px solid var(--panel-edge);
+    color: var(--ink-dim);
+    padding: 5px 10px;
+    font-family: inherit;
+    font-size: 9px;
+    font-weight: 400;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.2s;
+  }
+  .reset-btn:hover { color: var(--ink); border-color: var(--line-2); background: rgba(255,255,255,0.03); }
+  .status .crosshair {
+    width: 10px; height: 10px; position: relative; display: inline-block;
+  }
+  .status .crosshair::before, .status .crosshair::after {
+    content:''; position: absolute; background: var(--ink-dim);
+  }
+  .status .crosshair::before { left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%); }
+  .status .crosshair::after { top: 50%; left: 0; right: 0; height: 1px; transform: translateY(-50%); }
+
+  /* --- DETAIL PANEL --- */
+  .panel {
+    position: fixed;
+    top: 70px; right: 24px;
+    width: 380px; max-width: calc(100vw - 48px);
+    max-height: calc(100vh - 110px);
+    background: var(--panel);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--panel-edge);
+    border-radius: 2px;
+    transform: translateX(120%);
+    transition: transform 0.4s cubic-bezier(.2,.8,.2,1);
+    z-index: 20;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.6);
+  }
+  .panel.open { transform: translateX(0); }
+  .panel-head {
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--panel-edge);
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 12px;
+  }
+  .panel-type {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 9px; letter-spacing: 0.24em; text-transform: uppercase;
+    color: var(--ink-dim); margin-bottom: 6px;
+  }
+  .panel-type .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    box-shadow: 0 0 8px currentColor;
+  }
+  .panel-title {
+    font-size: 18px; font-weight: 400;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    color: var(--ink);
+    word-break: break-word;
+  }
+  .panel-close {
+    background: transparent;
+    border: 1px solid var(--panel-edge);
+    color: var(--ink-dim);
+    width: 26px; height: 26px;
+    cursor: pointer;
+    border-radius: 2px;
+    font-family: inherit;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+  .panel-close:hover { color: var(--ink); border-color: var(--line-2); }
+  .panel-body {
+    padding: 16px 22px 22px;
+    overflow-y: auto;
+    flex: 1;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .panel-body::-webkit-scrollbar { width: 4px; }
+  .panel-body::-webkit-scrollbar-track { background: transparent; }
+  .panel-body::-webkit-scrollbar-thumb { background: var(--panel-edge); border-radius: 2px; }
+
+  .field { margin-bottom: 16px; }
+  .field-label {
+    font-size: 8px; font-weight: 500;
+    letter-spacing: 0.28em; text-transform: uppercase;
+    color: var(--ink-dimmer);
+    margin-bottom: 6px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .field-label::before {
+    content: ''; display: inline-block;
+    width: 6px; height: 1px; background: var(--ink-dimmer);
+  }
+  .field-value { color: var(--ink); font-weight: 300; }
+  .field-value.dim { color: var(--ink-dim); font-weight: 200; }
+  .field-value a {
+    color: var(--accent-project); text-decoration: none;
+    border-bottom: 1px solid rgba(255,126,182,0.3);
+    transition: all 0.2s;
+    word-break: break-all;
+  }
+  .field-value a:hover { border-bottom-color: var(--accent-project); }
+
+  .tag-row { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tag {
+    font-size: 9px; letter-spacing: 0.08em;
+    padding: 3px 8px;
+    border: 1px solid var(--panel-edge);
+    color: var(--ink-dim);
+    text-transform: lowercase;
+    border-radius: 2px;
+  }
+
+  .neighbors {
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .neighbor {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px;
+    margin-left: -8px; margin-right: -8px;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: background 0.15s;
+    font-size: 11px;
+  }
+  .neighbor:hover { background: rgba(255,255,255,0.03); }
+  .neighbor .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    box-shadow: 0 0 6px currentColor;
+    flex-shrink: 0;
+  }
+  .neighbor[data-type="Project"] .dot { background: var(--accent-project); color: var(--accent-project); }
+  .neighbor[data-type="Relies On"] .dot { background: var(--accent-tech); color: var(--accent-tech); }
+  .neighbor[data-type="Organisation"] .dot { background: var(--accent-org); color: var(--accent-org); }
+  .neighbor[data-type="Other"] .dot { background: var(--ink-dim); color: var(--ink-dim); }
+  .neighbor .label { flex: 1; color: var(--ink); }
+  .neighbor .meta { color: var(--ink-dimmer); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; }
+
+  .description { color: var(--ink); font-weight: 300; white-space: pre-wrap; }
+  .description h1, .description h2, .description h3 { display: none; }
+
+  /* --- TOOLTIP --- */
+  .tooltip {
+    position: fixed;
+    pointer-events: none;
+    padding: 8px 12px;
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--panel-edge);
+    border-radius: 2px;
+    font-size: 11px;
+    color: var(--ink);
+    z-index: 30;
+    opacity: 0;
+    transition: opacity 0.15s;
+    transform: translate(12px, 12px);
+    white-space: nowrap;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tooltip.visible { opacity: 1; }
+  .tooltip .t {
+    font-size: 9px; letter-spacing: 0.24em; text-transform: uppercase;
+    color: var(--ink-dim); margin-bottom: 2px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .tooltip .t .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    box-shadow: 0 0 6px currentColor;
+  }
+  .tooltip[data-type="Project"] .dot { background: var(--accent-project); color: var(--accent-project); }
+  .tooltip[data-type="Relies On"] .dot { background: var(--accent-tech); color: var(--accent-tech); }
+  .tooltip[data-type="Organisation"] .dot { background: var(--accent-org); color: var(--accent-org); }
+  .tooltip[data-type="Other"] .dot { background: var(--ink-dim); color: var(--ink-dim); }
+
+  /* --- LOADING --- */
+  .loading {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: #000;
+    z-index: 100;
+    flex-direction: column; gap: 16px;
+    transition: opacity 0.6s, visibility 0.6s;
+  }
+  .loading.gone { opacity: 0; visibility: hidden; }
+  .loading .ring {
+    width: 32px; height: 32px;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-top-color: var(--ink);
+    border-radius: 50%;
+    animation: spin 1.4s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading .txt {
+    font-size: 10px; letter-spacing: 0.32em; text-transform: uppercase;
+    color: var(--ink-dim);
+  }
+
+  /* --- MOBILE --- */
+  @media (max-width: 720px) {
+    .header { flex-direction: column; gap: 12px; padding: 12px; }
+    .controls { width: 100%; }
+    .search { width: 100%; }
+    .panel { width: calc(100vw - 24px); top: auto; bottom: 50px; right: 12px; left: 12px; max-height: 60vh; }
+    .status { padding: 10px 12px; font-size: 8px; }
+    .status .hint { display: none; }
+    .filter-row .chip .count { display: none; }
+  }
+</style>
+</head>
+<body>
+  <div id="stage"></div>
+  <canvas id="net"></canvas>
+
+  <div class="header">
+    <div class="brand">
+      <div class="mark">DWEB Map</div>
+      <div class="sub">The Living Web · 181 nodes · 161 edges</div>
+    </div>
+    <div class="controls">
+      <div class="filter-row" id="filters"></div>
+      <div class="search">
+        <span class="icon"></span>
+        <input id="search" type="text" placeholder="Search the network" autocomplete="off" spellcheck="false" />
+      </div>
+    </div>
+  </div>
+
+  <div class="status">
+    <div class="left">
+      <span><span class="crosshair"></span> <span id="hover-info" class="hint">— hover a node —</span></span>
+    </div>
+    <div class="right">
+      <button class="reset-btn" id="reset-btn" title="Reset view">⟳ Reset</button>
+      <span class="hint">scroll · zoom</span>
+      <span class="hint">drag · pan</span>
+      <span class="hint">click · inspect</span>
+      <span class="v" id="zoom-val">1.00×</span>
+    </div>
+  </div>
+
+  <div class="panel" id="panel">
+    <div class="panel-head">
+      <div>
+        <div class="panel-type" id="p-type"><span class="dot"></span><span id="p-type-text"></span></div>
+        <div class="panel-title" id="p-title"></div>
+      </div>
+      <button class="panel-close" id="p-close">×</button>
+    </div>
+    <div class="panel-body" id="p-body"></div>
+  </div>
+
+  <div class="tooltip" id="tip">
+    <div class="t"><span class="dot"></span><span id="tip-type"></span></div>
+    <div id="tip-label"></div>
+  </div>
+
+  <div class="loading" id="loading">
+    <div class="ring"></div>
+    <div class="txt">Cultivating network</div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <script>
+window.__dataReady = (async () => {
+  const [nr, er] = await Promise.all([
+    fetch('/api/collections/nodes/records?filter=(status%3D%22approved%22)&perPage=500&skipTotal=1'),
+    fetch('/api/collections/edges/records?perPage=500&skipTotal=1')
+  ]);
+  const { items: rawNodes } = await nr.json();
+  const { items: rawEdges }  = await er.json();
+  const degreeMap = Object.fromEntries(rawNodes.map(n => [n.node_id, 0]));
+  rawEdges.forEach(e => {
+    if (e.source in degreeMap) degreeMap[e.source]++;
+    if (e.target in degreeMap) degreeMap[e.target]++;
+  });
+  return {
+    nodes: rawNodes.map(n => ({ ...n, id: n.node_id, degree: degreeMap[n.node_id] ?? n.degree ?? 0 })),
+    edges: rawEdges
+  };
+})();
+  </script>
+  <script>
+    /* === ATLAS NETWORK VIZ === */
+(async function() {
+  'use strict';
+  const DATA = await window.__dataReady;
+
+  // ---------- Setup ----------
+  const canvas = document.getElementById('net');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const tip = document.getElementById('tip');
+  const tipType = document.getElementById('tip-type');
+  const tipLabel = document.getElementById('tip-label');
+  const hoverInfo = document.getElementById('hover-info');
+  const zoomVal = document.getElementById('zoom-val');
+  const panel = document.getElementById('panel');
+  const panelClose = document.getElementById('p-close');
+  const filtersEl = document.getElementById('filters');
+  const searchEl = document.getElementById('search');
+  const loadingEl = document.getElementById('loading');
+
+  // Type color map
+  const TYPE_COLOR = {
+    'Project':      { rgb: [255, 126, 182], glow: [255, 180, 215] },  // pink
+    'Relies On':    { rgb: [126, 255, 158], glow: [180, 255, 200] },  // green
+    'Organisation': { rgb: [255, 255, 255], glow: [255, 255, 255] },  // white
+    'Other':        { rgb: [200, 200, 220], glow: [220, 220, 240] }
+  };
+  function tcol(t) { return TYPE_COLOR[t] || TYPE_COLOR.Other; }
+
+  // ---------- Sizing ----------
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  resize();
+  window.addEventListener('resize', () => { resize(); });
+
+  // ---------- Data prep ----------
+  const NODES = DATA.nodes.map(n => Object.assign({}, n));
+  const EDGES = DATA.edges.map(e => ({ source: e.source, target: e.target, type: e.type }));
+
+  // Build neighbor index
+  const neighbors = new Map();
+  const edgesByNode = new Map();
+  NODES.forEach(n => { neighbors.set(n.id, new Set()); edgesByNode.set(n.id, []); });
+  EDGES.forEach(e => {
+    neighbors.get(e.source).add(e.target);
+    neighbors.get(e.target).add(e.source);
+    edgesByNode.get(e.source).push(e);
+    edgesByNode.get(e.target).push(e);
+  });
+  const nodeById = new Map(NODES.map(n => [n.id, n]));
+
+  // ---------- Filter state ----------
+  const TYPES = ['Project', 'Relies On', 'Organisation'];
+  const visibleTypes = new Set(TYPES);
+
+  // Counts
+  const counts = {};
+  NODES.forEach(n => { counts[n.type] = (counts[n.type] || 0) + 1; });
+
+  // Build filter chips
+  TYPES.forEach(t => {
+    const chip = document.createElement('button');
+    chip.className = 'chip active';
+    chip.dataset.type = t;
+    chip.innerHTML = `<span class="dot"></span>${t}<span class="count">${counts[t]||0}</span>`;
+    chip.addEventListener('click', () => {
+      if (visibleTypes.has(t)) visibleTypes.delete(t); else visibleTypes.add(t);
+      if (visibleTypes.size === 0) { visibleTypes.add(t); return; }
+      chip.classList.toggle('active');
+      simulation.alpha(0.4).restart();
+    });
+    filtersEl.appendChild(chip);
+  });
+
+  // ---------- Force simulation ----------
+  const cx0 = W / 2, cy0 = H / 2;
+  // Scatter nodes randomly so the simulation can settle to a clean spread layout
+  NODES.forEach(n => {
+    n.x = cx0 + (Math.random() - 0.5) * 600;
+    n.y = cy0 + (Math.random() - 0.5) * 400;
+    n.alpha = 0;          // current fade-in opacity (0..1)
+    n.bornAt = -Infinity; // simulation-time of first reveal
+    n.alive = false;
+  });
+
+  const simulation = d3.forceSimulation(NODES)
+    .force('link', d3.forceLink(EDGES).id(d => d.id).distance(d => {
+      const ds = (d.source.degree || 1);
+      const dt = (d.target.degree || 1);
+      return 60 + Math.min(ds, dt) * 8;
+    }).strength(0.4))
+    .force('charge', d3.forceManyBody().strength(d => -120 - (d.degree || 0) * 18).distanceMax(600))
+    .force('center', d3.forceCenter(cx0, cy0).strength(0.05))
+    .force('collide', d3.forceCollide().radius(d => 8 + Math.sqrt(d.degree || 1) * 3).iterations(2))
+    .alphaDecay(0.015)
+    .velocityDecay(0.35)
+    .stop();
+
+  // Pre-settle the layout BEFORE the animation begins. This is invisible to the user —
+  // nodes are at alpha 0 — but it means each node already sits at its final clean position
+  // by the time we fade it in. No mid-animation chaos, no overlapping glow blobs.
+  for (let i = 0; i < 300; i++) simulation.tick();
+
+  // Resume the simulation gently in the background so the network can keep breathing.
+  simulation.alpha(0.04).restart();
+  simulation.on('tick', () => { /* draw loop renders */ });
+
+  // ---------- Growth animation ----------
+  // BFS from highest-degree node, preferring high-degree neighbors first → grows outward
+  // through the dense core and then out to the periphery.
+  function computeBirthOrder() {
+    if (NODES.length === 0) return [];
+    const seed = NODES.reduce((a, b) => ((a.degree||0) > (b.degree||0) ? a : b));
+    const order = [];
+    const visited = new Set([seed.id]);
+    const queue = [seed];
+    while (queue.length) {
+      const n = queue.shift();
+      order.push(n);
+      const nbrs = [...(neighbors.get(n.id) || [])]
+        .map(id => nodeById.get(id))
+        .filter(x => x && !visited.has(x.id))
+        .sort((a, b) => (b.degree||0) - (a.degree||0));
+      for (const x of nbrs) { visited.add(x.id); queue.push(x); }
+    }
+    // Disconnected components: BFS each
+    for (const n of NODES) {
+      if (visited.has(n.id)) continue;
+      visited.add(n.id); order.push(n);
+      const localQ = [n];
+      while (localQ.length) {
+        const m = localQ.shift();
+        const nbrs = [...(neighbors.get(m.id) || [])]
+          .map(id => nodeById.get(id))
+          .filter(x => x && !visited.has(x.id))
+          .sort((a, b) => (b.degree||0) - (a.degree||0));
+        for (const x of nbrs) { visited.add(x.id); order.push(x); localQ.push(x); }
+      }
+    }
+    return order;
+  }
+  const birthOrder = computeBirthOrder();
+  const seedNode = birthOrder[0];
+
+  // Reveal cadence: slow dramatic start (single seed, then a few cousins),
+  // then accelerating cascade out to the periphery.
+  function cadenceAt(i) {
+    if (i < 1) return 0;
+    if (i < 4) return 380;
+    if (i < 12) return 150;
+    if (i < 30) return 80;
+    if (i < 70) return 48;
+    return 28;
+  }
+  let _cum = 0;
+  birthOrder.forEach((n, i) => { n.birthDelay = _cum; _cum += cadenceAt(i); });
+  const FADE_MS = 700;            // each node fades in over this duration
+  const TOTAL_GROWTH_MS = _cum + FADE_MS + 700;
+
+  let growthStart = null;
+  let growthDone = false;
+
+  function tickGrowth(now) {
+    if (growthStart == null) {
+      growthStart = now;
+      loadingEl.classList.add('gone');
+    }
+    const elapsed = now - growthStart;
+    for (const n of birthOrder) {
+      if (elapsed >= n.birthDelay) {
+        if (!n.alive) { n.alive = true; n.bornAt = elapsed; }
+        const t = Math.min(1, (elapsed - n.birthDelay) / FADE_MS);
+        n.alpha = 1 - Math.pow(1 - t, 3); // easeOutCubic fade
+      } else {
+        n.alpha = 0;
+        n.alive = false;
+      }
+    }
+    if (!growthDone && elapsed >= TOTAL_GROWTH_MS) {
+      growthDone = true;
+      NODES.forEach(n => { n.alpha = 1; n.alive = true; });
+    }
+  }
+
+  function growthElapsed() {
+    return growthStart == null ? 0 : (performance.now() - growthStart);
+  }
+
+  // ---------- Camera (pan + zoom) ----------
+  // Start zoomed close on the seed node — it lands center-stage
+  let camK = 2.8;
+  let camX = W / 2 - seedNode.x * camK;
+  let camY = H / 2 - seedNode.y * camK;
+  let autoCameraOn = true;
+
+  function computeFit() {
+    // Fit to nodes that have any visible alpha — camera follows the growing bloom
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    let cnt = 0;
+    for (const n of NODES) {
+      if (n.alpha < 0.05) continue;
+      cnt++;
+      if (n.x < minX) minX = n.x;
+      if (n.y < minY) minY = n.y;
+      if (n.x > maxX) maxX = n.x;
+      if (n.y > maxY) maxY = n.y;
+    }
+    if (cnt === 0) return null;
+    const w = Math.max(60, maxX - minX), h = Math.max(60, maxY - minY);
+    const padding = 140;
+    // Allow tighter zoom while growing; cap at 1.2 once everything is in
+    const maxK = growthDone ? 1.2 : 3.0;
+    const k = Math.min((W - padding * 2) / w, (H - padding * 2) / h, maxK);
+    const ncx = (minX + maxX) / 2;
+    const ncy = (minY + maxY) / 2;
+    return { k, x: W / 2 - ncx * k, y: H / 2 - ncy * k, ncx, ncy };
+  }
+
+  function applyAutoCamera() {
+    if (!autoCameraOn) return;
+    const fit = computeFit();
+    if (!fit) return;
+    // Faster lerp during growth so camera tracks the expanding boundary; slower after
+    const lerp = growthDone ? 0.03 : 0.055;
+    camK += (fit.k - camK) * lerp;
+    camX += (fit.x - camX) * lerp;
+    camY += (fit.y - camY) * lerp;
+  }
+
+  function autoFit() {
+    autoCameraOn = true;
+    const target = computeFit();
+    if (target) {
+      camK = target.k;
+      camX = W / 2 - target.ncx * camK;
+      camY = H / 2 - target.ncy * camK;
+    }
+  }
+
+  function s2w(sx, sy) { return [(sx - camX) / camK, (sy - camY) / camK]; }
+  function w2s(wx, wy) { return [wx * camK + camX, wy * camK + camY]; }
+
+  // ---------- Interaction ----------
+  let hoverNode = null;
+  let selectedNode = null;
+  let draggingNode = null;
+  let panning = false;
+  let panStart = null;
+  let lastMouse = { x: 0, y: 0 };
+  let mouseDownAt = null;
+
+  canvas.addEventListener('mousedown', (e) => {
+    const [wx, wy] = s2w(e.clientX, e.clientY);
+    mouseDownAt = { x: e.clientX, y: e.clientY };
+    const n = pickNode(wx, wy);
+    if (n) {
+      draggingNode = n;
+      n.fx = n.x; n.fy = n.y;
+      simulation.alphaTarget(0.25).restart();
+    } else {
+      panning = true;
+      panStart = { x: e.clientX - camX, y: e.clientY - camY };
+      autoCameraOn = false;
+    }
+  });
+  canvas.addEventListener('mousemove', (e) => {
+    lastMouse.x = e.clientX; lastMouse.y = e.clientY;
+    if (draggingNode) {
+      const [wx, wy] = s2w(e.clientX, e.clientY);
+      draggingNode.fx = wx; draggingNode.fy = wy;
+    } else if (panning) {
+      camX = e.clientX - panStart.x;
+      camY = e.clientY - panStart.y;
+    } else {
+      const [wx, wy] = s2w(e.clientX, e.clientY);
+      const n = pickNode(wx, wy);
+      if (n !== hoverNode) {
+        hoverNode = n;
+        updateTooltip();
+        canvas.style.cursor = n ? 'pointer' : (panning ? 'grabbing' : 'default');
+      } else if (n) {
+        updateTooltipPos();
+      }
+    }
+  });
+  canvas.addEventListener('mouseup', (e) => {
+    const moved = mouseDownAt && (Math.abs(e.clientX - mouseDownAt.x) + Math.abs(e.clientY - mouseDownAt.y)) > 6;
+    if (draggingNode) {
+      if (!moved) {
+        // click
+        selectNode(draggingNode);
+      }
+      // release pin after a beat
+      const n = draggingNode;
+      setTimeout(() => { n.fx = null; n.fy = null; }, 50);
+      draggingNode = null;
+      simulation.alphaTarget(0);
+    } else if (panning) {
+      panning = false;
+      // If this was a click (not a drag) on empty space, and the panel is open, close it
+      if (!moved && panel.classList.contains('open')) {
+        closePanel();
+      }
+    }
+    mouseDownAt = null;
+  });
+  canvas.addEventListener('mouseleave', () => {
+    hoverNode = null; updateTooltip();
+  });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    autoCameraOn = false;
+    const factor = Math.exp(-e.deltaY * 0.0015);
+    const newK = Math.max(0.15, Math.min(4, camK * factor));
+    // zoom toward cursor
+    const [wx, wy] = s2w(e.clientX, e.clientY);
+    camK = newK;
+    camX = e.clientX - wx * camK;
+    camY = e.clientY - wy * camK;
+  }, { passive: false });
+
+  // Touch support (basic)
+  let touchState = null;
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      const [wx, wy] = s2w(t.clientX, t.clientY);
+      const n = pickNode(wx, wy);
+      touchState = { mode: n ? 'drag' : 'pan', node: n, sx: t.clientX, sy: t.clientY, camX, camY };
+      if (n) { n.fx = n.x; n.fy = n.y; simulation.alphaTarget(0.25).restart(); }
+      else { autoCameraOn = false; }
+    } else if (e.touches.length === 2) {
+      autoCameraOn = false;
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      touchState = { mode: 'pinch', dist: Math.hypot(dx, dy), k: camK,
+        cx: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+        cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
+      const [wx, wy] = s2w(touchState.cx, touchState.cy);
+      touchState.wx = wx; touchState.wy = wy;
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (!touchState) return;
+    if (touchState.mode === 'pan' && e.touches.length === 1) {
+      const t = e.touches[0];
+      camX = touchState.camX + (t.clientX - touchState.sx);
+      camY = touchState.camY + (t.clientY - touchState.sy);
+    } else if (touchState.mode === 'drag' && e.touches.length === 1) {
+      const t = e.touches[0];
+      const [wx, wy] = s2w(t.clientX, t.clientY);
+      touchState.node.fx = wx; touchState.node.fy = wy;
+    } else if (touchState.mode === 'pinch' && e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const newK = Math.max(0.15, Math.min(4, touchState.k * (dist / touchState.dist)));
+      camK = newK;
+      camX = touchState.cx - touchState.wx * camK;
+      camY = touchState.cy - touchState.wy * camK;
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchend', (e) => {
+    if (touchState && touchState.mode === 'drag' && touchState.node) {
+      const n = touchState.node;
+      // if a quick tap with little movement, treat as select
+      selectNode(n);
+      setTimeout(() => { n.fx = null; n.fy = null; }, 50);
+      simulation.alphaTarget(0);
+    } else if (touchState && touchState.mode === 'pan' && panel.classList.contains('open')) {
+      // Detect tap on empty area (no significant movement) → close panel
+      const t = e.changedTouches[0];
+      if (t) {
+        const dx = Math.abs(t.clientX - touchState.sx);
+        const dy = Math.abs(t.clientY - touchState.sy);
+        if (dx + dy < 8) closePanel();
+      }
+    }
+    touchState = null;
+  });
+
+  function pickNode(wx, wy) {
+    // search in reverse order (top-rendered first)
+    let best = null, bestD = Infinity;
+    for (let i = NODES.length - 1; i >= 0; i--) {
+      const n = NODES[i];
+      if (n.alpha < 0.2) continue; // can't pick what isn't visible yet
+      if (!visibleTypes.has(n.type)) continue;
+      const r = nodeRadius(n) + 6 / camK;
+      const dx = n.x - wx, dy = n.y - wy;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < r*r && d2 < bestD) { best = n; bestD = d2; }
+    }
+    return best;
+  }
+
+  function nodeRadius(n) {
+    return 2.5 + Math.sqrt(n.degree || 1) * 2.5;
+  }
+
+  function updateTooltip() {
+    if (hoverNode) {
+      tip.dataset.type = hoverNode.type;
+      tipType.textContent = hoverNode.type;
+      tipLabel.textContent = hoverNode.label;
+      tip.classList.add('visible');
+      hoverInfo.innerHTML = `<span class="v">${escapeHtml(hoverNode.label)}</span> · ${hoverNode.type} · ${hoverNode.degree} connection${hoverNode.degree===1?'':'s'}`;
+      updateTooltipPos();
+    } else {
+      tip.classList.remove('visible');
+      hoverInfo.textContent = '— hover a node —';
+      hoverInfo.className = 'hint';
+    }
+  }
+  function updateTooltipPos() {
+    tip.style.left = lastMouse.x + 'px';
+    tip.style.top = lastMouse.y + 'px';
+  }
+
+  // ---------- Selection / detail panel ----------
+  function selectNode(n) {
+    selectedNode = n;
+    panel.classList.add('open');
+    document.getElementById('p-type').dataset.type = n.type;
+    document.getElementById('p-type-text').textContent = n.type;
+    document.getElementById('p-type').querySelector('.dot').style.background = `rgb(${tcol(n.type).rgb.join(',')})`;
+    document.getElementById('p-type').querySelector('.dot').style.color = `rgb(${tcol(n.type).rgb.join(',')})`;
+    document.getElementById('p-title').textContent = n.label;
+    const body = document.getElementById('p-body');
+    body.innerHTML = renderPanelBody(n);
+
+    // wire neighbor click — just call selectNode, which will re-focus the camera
+    body.querySelectorAll('.neighbor').forEach(el => {
+      el.addEventListener('click', () => {
+        const id = el.dataset.id;
+        const target = nodeById.get(id);
+        if (target) selectNode(target);
+      });
+    });
+
+    // Frame the node beside the panel
+    focusNode(n);
+  }
+
+  function renderPanelBody(n) {
+    const out = [];
+    // Description / tag line
+    if (n.tag_line) {
+      out.push(`<div class="field"><div class="field-label">Tagline</div><div class="field-value dim">${escapeHtml(n.tag_line)}</div></div>`);
+    }
+    if (n.description) {
+      const cleaned = cleanMarkdown(n.description);
+      out.push(`<div class="field"><div class="field-label">Description</div><div class="field-value description">${escapeHtml(cleaned)}</div></div>`);
+    }
+    if (n.community) {
+      out.push(`<div class="field"><div class="field-label">Community</div><div class="field-value dim">${escapeHtml(n.community)}</div></div>`);
+    }
+    // URLs
+    const linkFields = [
+      ['url','Website'], ['github_repo','Github'], ['github_profile','Github Profile'],
+      ['twitter','Twitter']
+    ];
+    const links = [];
+    for (const [k, label] of linkFields) {
+      if (n[k]) {
+        const v = String(n[k]).trim();
+        const href = v.startsWith('http') ? v : 'https://' + v;
+        links.push(`<div><span style="color:var(--ink-dimmer);font-size:9px;letter-spacing:0.18em;text-transform:uppercase;">${label} · </span><a href="${escapeAttr(href)}" target="_blank" rel="noopener">${escapeHtml(v.replace(/^https?:\/\//,''))}</a></div>`);
+      }
+    }
+    if (links.length) {
+      out.push(`<div class="field"><div class="field-label">Links</div><div class="field-value">${links.join('')}</div></div>`);
+    }
+    // Tags / areas
+    if (n.tags && n.tags.length) {
+      out.push(`<div class="field"><div class="field-label">Tags</div><div class="tag-row">${n.tags.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div></div>`);
+    }
+    if (n.areas_of_work && n.areas_of_work.length) {
+      out.push(`<div class="field"><div class="field-label">Areas of Work</div><div class="tag-row">${n.areas_of_work.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div></div>`);
+    }
+    if (n.stack && n.stack.length) {
+      out.push(`<div class="field"><div class="field-label">Stack</div><div class="tag-row">${n.stack.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div></div>`);
+    }
+    // Misc fields
+    const miscFields = [
+      ['maturity','Maturity'], ['topology','Network Topology'], ['encryption','Encryption'],
+      ['license','License'], ['organisation','Organisation'], ['project_type','Project Type'],
+      ['common_name','Common Name']
+    ];
+    const misc = [];
+    for (const [k, label] of miscFields) {
+      if (n[k]) misc.push(`<div style="margin-bottom:6px;"><span style="color:var(--ink-dimmer);font-size:9px;letter-spacing:0.18em;text-transform:uppercase;">${label} · </span><span class="field-value">${escapeHtml(String(n[k]))}</span></div>`);
+    }
+    if (misc.length) {
+      out.push(`<div class="field"><div class="field-label">Properties</div>${misc.join('')}</div>`);
+    }
+    // Metrics
+    const metrics = [];
+    if (n.closeness != null && n.closeness > 0) metrics.push(`closeness ${(+n.closeness).toFixed(4)}`);
+    if (n.betweenness != null && n.betweenness > 0) metrics.push(`betweenness ${(+n.betweenness).toFixed(4)}`);
+    metrics.push(`degree ${n.degree}`);
+    out.push(`<div class="field"><div class="field-label">Metrics</div><div class="field-value dim">${metrics.join(' · ')}</div></div>`);
+    // Neighbors
+    const ns = Array.from(neighbors.get(n.id) || []).map(id => nodeById.get(id)).filter(Boolean);
+    if (ns.length) {
+      ns.sort((a, b) => (b.degree||0) - (a.degree||0));
+      out.push(`<div class="field"><div class="field-label">Connected · ${ns.length}</div><div class="neighbors">${
+        ns.map(x => `<div class="neighbor" data-id="${escapeAttr(x.id)}" data-type="${escapeAttr(x.type)}"><span class="dot"></span><span class="label">${escapeHtml(x.label)}</span><span class="meta">${escapeHtml(x.type)}</span></div>`).join('')
+      }</div></div>`);
+    }
+    return out.join('');
+  }
+
+  function cleanMarkdown(s) {
+    return s
+      .replace(/!\[.*?\]\(.*?\)/g, '')          // images
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')  // links → text
+      .replace(/^[ \t]*#+\s*/gm, '')            // headings (with possible leading ws)
+      .replace(/#+(?=[A-Za-z])/g, '')           // inline ### at start of word
+      .replace(/\*\*(.*?)\*\*/g, '$1')          // bold
+      .replace(/\*(.*?)\*/g, '$1')              // italic
+      .replace(/`(.*?)`/g, '$1')                // inline code
+      .replace(/^>\s?/gm, '')                   // blockquotes
+      .replace(/^\s*[-*+]\s+/gm, '• ')          // bullets
+      .replace(/\n{3,}/g, '\n\n')
+      .replace(/[ \t]+\n/g, '\n')               // trailing whitespace
+      .trim();
+  }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function escapeAttr(s) { return escapeHtml(s); }
+
+  panelClose.addEventListener('click', () => {
+    closePanel();
+  });
+
+  // ---------- Focus / restore view ----------
+  let preFocusView = null;  // {k, x, y} — the wide view saved before user clicked a node
+  let isFocused = false;
+  let cameraAnimRAF = null; // current camera animation handle (so we can cancel)
+
+  function animateCamera(targetK, targetX, targetY, dur = 600) {
+    if (cameraAnimRAF) cancelAnimationFrame(cameraAnimRAF);
+    const startK = camK, startX = camX, startY = camY;
+    const t0 = performance.now();
+    function step(now) {
+      let t = Math.min(1, (now - t0) / dur);
+      t = 1 - Math.pow(1 - t, 3); // easeOutCubic
+      camK = startK + (targetK - startK) * t;
+      camX = startX + (targetX - startX) * t;
+      camY = startY + (targetY - startY) * t;
+      if (t < 1) cameraAnimRAF = requestAnimationFrame(step);
+      else cameraAnimRAF = null;
+    }
+    cameraAnimRAF = requestAnimationFrame(step);
+  }
+
+  function focusNode(n) {
+    // Save the wide view exactly once, the first time a focus starts.
+    // Subsequent neighbor-clicks while panel is open stay "in focus mode" — closing returns to the original wide view.
+    if (!isFocused) {
+      preFocusView = { k: camK, x: camX, y: camY };
+    }
+    isFocused = true;
+    autoCameraOn = false; // don't let the auto-fit fight the focus
+
+    // Target screen position: visually centered in the area NOT covered by the info panel.
+    // Desktop panel sits top:70 right:24 width:380. Mobile panel sits at the bottom.
+    const isMobile = W <= 720;
+    let targetScreenX, targetScreenY;
+    if (isMobile) {
+      // Panel occupies the bottom; place the node in the upper portion, horizontally centered
+      targetScreenX = W / 2;
+      targetScreenY = Math.max(140, H * 0.32);
+    } else {
+      const panelLeftEdge = W - 24 - 380; // matches CSS
+      targetScreenX = panelLeftEdge / 2;   // midpoint between screen-left (0) and panel-left
+      targetScreenY = H / 2;
+    }
+
+    const targetK = Math.max(camK, 1.6);
+    const targetX = targetScreenX - n.x * targetK;
+    const targetY = targetScreenY - n.y * targetK;
+    animateCamera(targetK, targetX, targetY, 650);
+  }
+
+  function restorePreviousView() {
+    if (!preFocusView) return;
+    const tv = preFocusView;
+    preFocusView = null;
+    isFocused = false;
+    animateCamera(tv.k, tv.x, tv.y, 650);
+  }
+
+  function closePanel() {
+    panel.classList.remove('open');
+    selectedNode = null;
+    restorePreviousView();
+  }
+
+  // ---------- Search ----------
+  searchEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const q = searchEl.value.trim().toLowerCase();
+      if (!q) return;
+      const match = NODES.find(n => n.label.toLowerCase().includes(q));
+      if (match) selectNode(match);  // selectNode handles focus + panel
+    } else if (e.key === 'Escape') {
+      searchEl.value = '';
+      searchEl.blur();
+    }
+  });
+
+  // ---------- Particles (nutrient flow) ----------
+  const PARTICLE_COUNT = 90;
+  const particles = [];
+  function makeParticle() {
+    const e = EDGES[Math.floor(Math.random() * EDGES.length)];
+    return { e, t: Math.random(), v: 0.0015 + Math.random() * 0.003 };
+  }
+  for (let i = 0; i < PARTICLE_COUNT; i++) particles.push(makeParticle());
+
+  // ---------- Stable edge curvature (avoid duplicate-edge overlap) ----------
+  // pre-hash a curvature offset for each edge
+  EDGES.forEach((e, i) => {
+    // small alternating offset; deterministic by index
+    e._curve = ((i * 1664525 + 1013904223) % 100) / 100 * 0.25 - 0.125;
+    if (Math.abs(e._curve) < 0.04) e._curve = 0.06 * (i % 2 ? 1 : -1);
+  });
+
+  // ---------- Rendering ----------
+  let frame = 0;
+  function render() {
+    frame++;
+    // Clear with deep space gradient (cheaper: just black + ambient)
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+
+    // Ambient dust (low-alpha clear effect: skip — already cleared)
+    // Soft radial vignette is in the CSS background; we paint over it.
+    // To preserve the radial bg, instead clear with rgba semi-transparent? But canvas has alpha:false. So instead we draw a very dark gradient now.
+    // (kept clean black — body bg shows through outside if we don't fill, but we fill fully here.)
+    // Add a soft glow center
+    const grd = ctx.createRadialGradient(W*0.5, H*0.5, 0, W*0.5, H*0.5, Math.max(W,H)*0.7);
+    grd.addColorStop(0, 'rgba(20,12,40,0.6)');
+    grd.addColorStop(0.4, 'rgba(8,4,18,0.4)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0,0,W,H);
+
+    // Apply camera
+    ctx.save();
+    ctx.translate(camX, camY);
+    ctx.scale(camK, camK);
+
+    // Determine highlight set
+    const focusN = hoverNode || selectedNode;
+    const focusSet = focusN ? new Set([focusN.id, ...neighbors.get(focusN.id)]) : null;
+
+    // ---- Pass 1: Edges (with glow halo) ----
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Outer glow pass (additive)
+    ctx.globalCompositeOperation = 'lighter';
+
+    const _elapsed = growthElapsed();
+
+    for (const e of EDGES) {
+      const s = e.source, t = e.target;
+      if (!visibleTypes.has(s.type) || !visibleTypes.has(t.type)) continue;
+      // Edge fade tracks the alpha of its endpoints; both must be at least somewhat visible
+      const edgeFade = Math.min(s.alpha, t.alpha);
+      if (edgeFade < 0.02) continue;
+      const dimmed = focusSet && !(focusSet.has(s.id) && focusSet.has(t.id));
+      const colorA = tcol(s.type).rgb, colorB = tcol(t.type).rgb;
+      // midpoint with perpendicular offset
+      const dx = t.x - s.x, dy = t.y - s.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const mx = (s.x + t.x) / 2 + (-dy / len) * len * e._curve;
+      const my = (s.y + t.y) / 2 + (dx / len) * len * e._curve;
+
+      // gradient stroke
+      const grad = ctx.createLinearGradient(s.x, s.y, t.x, t.y);
+      const aMain = (dimmed ? 0.06 : 0.32) * edgeFade;
+      const aGlow = (dimmed ? 0.015 : 0.10) * edgeFade;
+      grad.addColorStop(0, `rgba(${colorA[0]},${colorA[1]},${colorA[2]},${aMain})`);
+      grad.addColorStop(1, `rgba(${colorB[0]},${colorB[1]},${colorB[2]},${aMain})`);
+
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.quadraticCurveTo(mx, my, t.x, t.y);
+
+      // glow layer
+      ctx.strokeStyle = `rgba(255,255,255,${aGlow})`;
+      ctx.lineWidth = 3 / camK;
+      ctx.stroke();
+
+      // main line
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 0.7 / camK;
+      ctx.stroke();
+    }
+
+    // ---- Particles along edges ----
+    for (const p of particles) {
+      p.t += p.v;
+      if (p.t >= 1) { Object.assign(p, makeParticle()); p.t = 0; }
+      const e = p.e;
+      const ea = Math.min(e.source.alpha, e.target.alpha);
+      if (ea < 0.1) continue;
+      if (!visibleTypes.has(e.source.type) || !visibleTypes.has(e.target.type)) continue;
+      const dimmed = focusSet && !(focusSet.has(e.source.id) && focusSet.has(e.target.id));
+      const s = e.source, t = e.target;
+      const dx = t.x - s.x, dy = t.y - s.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const mx = (s.x + t.x) / 2 + (-dy / len) * len * e._curve;
+      const my = (s.y + t.y) / 2 + (dx / len) * len * e._curve;
+      // quadratic point
+      const it = p.t, oit = 1 - it;
+      const px = oit*oit*s.x + 2*oit*it*mx + it*it*t.x;
+      const py = oit*oit*s.y + 2*oit*it*my + it*it*t.y;
+      // color interp by type endpoints
+      const c1 = tcol(s.type).rgb, c2 = tcol(t.type).rgb;
+      const cr = c1[0] + (c2[0]-c1[0])*it;
+      const cg = c1[1] + (c2[1]-c1[1])*it;
+      const cb = c1[2] + (c2[2]-c1[2])*it;
+      const fade = Math.sin(it * Math.PI); // brighter mid-edge
+      const a = (dimmed ? 0.15 : 0.7) * fade * ea;
+      ctx.beginPath();
+      ctx.arc(px, py, 1.6 / camK, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${cr|0},${cg|0},${cb|0},${a})`;
+      ctx.fill();
+      // tiny glow
+      ctx.beginPath();
+      ctx.arc(px, py, 4 / camK, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${cr|0},${cg|0},${cb|0},${a*0.18})`;
+      ctx.fill();
+    }
+
+    // ---- Nodes ----
+    for (const n of NODES) {
+      if (n.alpha < 0.01) continue;
+      if (!visibleTypes.has(n.type)) continue;
+      const dimmed = focusSet && !focusSet.has(n.id);
+      const isFocus = focusN && n.id === focusN.id;
+      const c = tcol(n.type);
+      const r = nodeRadius(n);
+      const na = n.alpha;
+      // breathing
+      const breath = 1 + 0.05 * Math.sin(frame * 0.02 + n.x * 0.01);
+
+      // Brief birth flash that fades quickly — keeps the magic of "popping in" without
+      // distorting the node's size or glow shape
+      const age = _elapsed - n.bornAt;
+      let flashAlpha = 0;
+      if (age >= 0 && age < 600) {
+        const bt = age / 600;
+        flashAlpha = (1 - bt) * (1 - bt) * 0.7;
+      }
+
+      const rr = r * breath;
+
+      // outer halo — original lighting values, modulated by n.alpha
+      const haloR = rr * 6;
+      const halo = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, haloR);
+      const ha = (dimmed ? 0.04 : (isFocus ? 0.45 : 0.18)) * na;
+      halo.addColorStop(0, `rgba(${c.glow[0]},${c.glow[1]},${c.glow[2]},${ha})`);
+      halo.addColorStop(0.4, `rgba(${c.glow[0]},${c.glow[1]},${c.glow[2]},${ha*0.3})`);
+      halo.addColorStop(1, `rgba(${c.glow[0]},${c.glow[1]},${c.glow[2]},0)`);
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // mid glow
+      const mid = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, rr * 2.4);
+      const ma = (dimmed ? 0.2 : (isFocus ? 1 : 0.7)) * na;
+      mid.addColorStop(0, `rgba(${c.rgb[0]},${c.rgb[1]},${c.rgb[2]},${ma})`);
+      mid.addColorStop(1, `rgba(${c.rgb[0]},${c.rgb[1]},${c.rgb[2]},0)`);
+      ctx.fillStyle = mid;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, rr * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // birth flash — bright white burst that decays
+      if (flashAlpha > 0) {
+        const flashR = rr * 8;
+        const flash = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, flashR);
+        flash.addColorStop(0, `rgba(255,255,255,${flashAlpha})`);
+        flash.addColorStop(0.3, `rgba(255,255,255,${flashAlpha*0.5})`);
+        flash.addColorStop(1, `rgba(255,255,255,0)`);
+        ctx.fillStyle = flash;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, flashR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // bright core
+      const coreA = (dimmed ? 0.4 : (isFocus ? 1 : 0.95)) * na;
+      ctx.fillStyle = `rgba(255,255,255,${coreA})`;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, Math.max(0.6, rr * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+
+    // ---- Labels for highlighted/large nodes ----
+    if (camK > 0.4) {
+      ctx.font = `300 ${10 / camK}px 'JetBrains Mono', monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (const n of NODES) {
+        if (n.alpha < 0.5) continue;
+        if (!visibleTypes.has(n.type)) continue;
+        const isFocus = focusN && (n.id === focusN.id || (focusSet && focusSet.has(n.id)));
+        const showByDegree = (n.degree || 0) >= 4 && camK > 0.6;
+        if (!isFocus && !showByDegree) continue;
+        const dimmed = focusSet && !focusSet.has(n.id);
+        if (dimmed) continue;
+        const r = nodeRadius(n);
+        const txt = n.label.length > 36 ? n.label.slice(0, 34) + '…' : n.label;
+        const la = n.alpha; // label alpha matches node alpha
+        // shadow / glow
+        ctx.fillStyle = `rgba(0,0,0,${0.7 * la})`;
+        ctx.fillText(txt, n.x + 1/camK, n.y + r + 6/camK + 1/camK);
+        ctx.fillStyle = isFocus
+          ? `rgba(255,255,255,${0.98 * la})`
+          : `rgba(220,220,235,${0.8 * la})`;
+        ctx.fillText(txt, n.x, n.y + r + 6/camK);
+      }
+    }
+
+    ctx.restore();
+
+    // UI updates
+    zoomVal.textContent = camK.toFixed(2) + '×';
+
+    // Drive the growth animation and auto-camera follow
+    tickGrowth(performance.now());
+    applyAutoCamera();
+
+    requestAnimationFrame(render);
+  }
+  requestAnimationFrame(render);
+
+  // Safety: ensure loading screen always disappears
+  setTimeout(() => loadingEl.classList.add('gone'), 2500);
+
+  // Reset view button — clear any active focus and snap to full fit
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    preFocusView = null;
+    isFocused = false;
+    panel.classList.remove('open');
+    selectedNode = null;
+    autoFit();
+  });
+
+  // Escape closes the panel and restores the wide view
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (panel.classList.contains('open')) {
+        closePanel();
+      }
+    }
+  });
+
+})();
+
+  </script>
+</body>
+</html>
